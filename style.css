@@ -347,3 +347,7 @@ button:disabled { cursor: default; }
   .app { padding-top: 20px; }
   .topbar { margin-top: -20px; }
 }
+
+/* 단원별 이어서 풀기 */
+.resume-note { font-size: 0.88rem; color: var(--primary); font-weight: 600; }
+.unit-card .btn-row { margin-top: 4px; }
