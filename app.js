@@ -12,6 +12,7 @@
   // ---------------------------------------------------------------------------
   const RECORDS_KEY = 'quizapp.records.v1'; // { questionId: { wrongCount, lastResult, lastAnsweredAt } }
   const DRAFT_KEY = 'quizapp.mockDraft.v1'; // 모의고사 임시저장 (문제 본문은 저장하지 않음)
+  const FAVORITES_KEY = 'quizapp.favorites.v1'; // 즐겨찾기 { questionId: addedAt }
   const UNIT_PROGRESS_KEY = 'quizapp.unitProgress.v1'; // 단원별 풀기 이어서 풀 위치 { unitCode: { questionId, updatedAt } }
   const TYPES = ['mcq', 'ox', 'short'];
   const TYPE_LABEL = { mcq: '객관식', ox: 'OX', short: '단답형' };
@@ -38,6 +39,8 @@
     resultFilter: 'all',
     unitGrading: 'instant',
     wrongGrading: 'instant',
+    favGrading: 'instant',
+    favorites: {},
     retryGrading: 'instant',
     mockForm: null,
   };
@@ -155,6 +158,28 @@
       lastResult: correct,
       lastAnsweredAt: new Date().toISOString(),
     };
+  }
+
+  // ---- 즐겨찾기 ----
+  function sanitizeFavorites(obj) {
+    const out = {};
+    if (!isObj(obj)) return out;
+    for (const [id, at] of Object.entries(obj)) {
+      if (typeof id === 'string' && id) out[id] = typeof at === 'string' ? at : new Date().toISOString();
+    }
+    return out;
+  }
+  const loadFavorites = () => sanitizeFavorites(readJSON(FAVORITES_KEY));
+  const saveFavorites = () => writeJSON(FAVORITES_KEY, state.favorites);
+  const isFav = (id) => Object.prototype.hasOwnProperty.call(state.favorites, id);
+  /** 데이터에 있는 즐겨찾기 문제만, 데이터 순서대로 */
+  const favoriteQuestions = () => [...state.qMap.values()].filter((q) => isFav(q.id));
+
+  function toggleFav(id) {
+    if (isFav(id)) delete state.favorites[id];
+    else state.favorites[id] = new Date().toISOString();
+    saveFavorites();
+    return isFav(id);
   }
 
   // 데이터에 없는 ID는 기록에 남겨두되 화면 계산에서는 무시한다.
@@ -556,6 +581,7 @@
     '/units': viewUnits,
     '/mock': viewMock,
     '/wrong': viewWrong,
+    '/favorites': viewFavorites,
     '/quiz': viewQuiz,
     '/result': viewResult,
     '/data': viewData,
@@ -708,12 +734,35 @@
     );
   }
 
+  /** 별표 버튼: 누르면 바로 저장하고 버튼 모양만 바꾼다(다시 그리지 않음 → 단답형 입력 포커스 유지). onChange가 있으면 이어서 호출. */
+  function starButton(id, onChange) {
+    const paint = (btn, on) => {
+      btn.textContent = on ? '★' : '☆';
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.setAttribute('aria-label', on ? '즐겨찾기 해제' : '즐겨찾기 추가');
+    };
+    const btn = h('button', {
+      type: 'button',
+      class: 'star',
+      onclick: () => {
+        const on = toggleFav(id);
+        paint(btn, on);
+        toast(on ? '즐겨찾기에 추가했어요' : '즐겨찾기에서 뺐어요');
+        if (onChange) onChange(on);
+      },
+    });
+    paint(btn, isFav(id));
+    return btn;
+  }
+
   function tags(q) {
     return h(
       'div',
       { class: 'tags' },
       h('span', { class: 'tag' }, unitName(q.unit)),
       h('span', { class: 'tag tag-type' }, TYPE_LABEL[q.type]),
+      starButton(q.id),
     );
   }
 
@@ -754,6 +803,7 @@
         menu('📘', '단원별 풀기', '단원을 골라 순서대로 풀기', '#/units'),
         menu('📝', '모의고사', '조건을 정해 무작위로 출제', '#/mock'),
         menu('🔁', '오답 다시 풀기', `한 번이라도 틀린 문제 ${st.wrong}개`, '#/wrong'),
+        menu('⭐', '즐겨찾기 풀기', `별표한 문제 ${favoriteQuestions().length}개`, '#/favorites'),
         menu('💾', '기록 관리', '내보내기 · 가져오기 · 초기화', '#/data'),
       ),
     );
@@ -908,6 +958,99 @@
   // ---------------------------------------------------------------------------
   // 화면: 오답 다시 풀기
   // ---------------------------------------------------------------------------
+  function viewFavorites() {
+    const favQs = favoriteQuestions();
+    const children = [topbar('즐겨찾기 풀기', () => go('#/'))];
+
+    if (!favQs.length) {
+      children.push(
+        h(
+          'section',
+          { class: 'card empty' },
+          h('p', null, '아직 즐겨찾기한 문제가 없습니다.'),
+          h('p', { class: 'muted' }, '문제를 풀 때 오른쪽 위의 ☆를 누르면 여기에 모입니다.'),
+        ),
+      );
+      return h('div', { class: 'view' }, children);
+    }
+
+    children.push(
+      section(
+        `즐겨찾기한 문제 ${favQs.length}개`,
+        h(
+          'ul',
+          { class: 'count-list' },
+          state.units.map((u) => {
+            const c = favQs.filter((q) => q.unit === u.code).length;
+            return c ? h('li', null, h('span', null, u.name), h('span', { class: 'muted' }, `${c}개`)) : null;
+          }),
+        ),
+      ),
+      section(
+        '채점 방식',
+        gradingPicker('fav-grading', state.favGrading, (v) => {
+          state.favGrading = v;
+          rerender();
+        }),
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'btn btn-primary btn-block btn-lg',
+          onclick: () =>
+            startSession(
+              makeSession({
+                mode: 'favorites',
+                title: '즐겨찾기 풀기',
+                grading: state.favGrading,
+                ids: favQs.map((q) => q.id),
+                shuffleChoices: false,
+              }),
+            ),
+        },
+        `${favQs.length}문제 풀기`,
+      ),
+      section(
+        '즐겨찾기 목록',
+        h('p', { class: 'hint' }, '★를 누르면 목록에서 빠집니다.'),
+        h(
+          'ul',
+          { class: 'fav-list' },
+          favQs.map((q) =>
+            h(
+              'li',
+              { class: 'fav-item' },
+              h(
+                'div',
+                { class: 'fav-body' },
+                h('span', { class: 'tag' }, `${unitName(q.unit)} · ${TYPE_LABEL[q.type]}`),
+                h('p', { class: 'fav-q' }, q.question),
+              ),
+              starButton(q.id, () => rerender()),
+            ),
+          ),
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn btn-danger btn-block',
+            onclick: () => {
+              if (!confirm(`즐겨찾기 ${favQs.length}개를 모두 해제할까요?`)) return;
+              state.favorites = {};
+              saveFavorites();
+              toast('즐겨찾기를 모두 해제했습니다.');
+              rerender();
+            },
+          },
+          '모두 해제',
+        ),
+      ),
+    );
+    return h('div', { class: 'view' }, children);
+  }
+
   function viewWrong() {
     const wrongQs = [...state.qMap.values()].filter((q) => everWrong(q.id));
     const children = [topbar('오답 다시 풀기', () => go('#/'))];
@@ -1274,7 +1417,7 @@
   // 화면: 기록 관리 (내보내기 / 가져오기 / 초기화)
   // ---------------------------------------------------------------------------
   function exportRecords() {
-    const data = { app: 'quizapp', version: 1, exportedAt: new Date().toISOString(), records: state.records };
+    const data = { app: 'quizapp', version: 1, exportedAt: new Date().toISOString(), records: state.records, favorites: state.favorites };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = h('a', { href: url, download: `quiz-records-${ymd()}.json` });
@@ -1302,14 +1445,22 @@
     const recs = sanitizeRecords(raw);
     const count = Object.keys(recs).length;
     const skipped = Object.keys(raw).length - count;
-    if (count === 0) {
+    // 즐겨찾기는 파일에 있을 때만 덮어쓴다(예전 내보내기 파일에는 없음).
+    const favs = isObj(obj) && isObj(obj.favorites) ? sanitizeFavorites(obj.favorites) : null;
+    const favCount = favs ? Object.keys(favs).length : 0;
+    if (count === 0 && !favCount) {
       alert('가져올 수 있는 학습 기록이 없습니다.');
       return;
     }
     const skipNote = skipped ? ` (형식이 잘못된 ${skipped}개 제외)` : '';
-    if (!confirm(`기록 ${count}개를 가져옵니다${skipNote}.\n현재 기록은 모두 덮어씁니다. 계속할까요?`)) return;
+    const favNote = favs ? `\n즐겨찾기 ${favCount}개도 함께 가져와 현재 즐겨찾기를 덮어씁니다.` : '';
+    if (!confirm(`기록 ${count}개를 가져옵니다${skipNote}.\n현재 기록은 모두 덮어씁니다.${favNote}\n계속할까요?`)) return;
     state.records = recs;
     saveRecords();
+    if (favs) {
+      state.favorites = favs;
+      saveFavorites();
+    }
     toast('학습 기록을 가져왔습니다.');
     rerender();
   }
@@ -1338,18 +1489,18 @@
       ),
       section(
         '내보내기',
-        h('p', { class: 'hint' }, '학습 기록을 JSON 파일로 내려받습니다.'),
+        h('p', { class: 'hint' }, '학습 기록과 즐겨찾기를 JSON 파일로 내려받습니다.'),
         h('button', { type: 'button', class: 'btn btn-primary btn-block', onclick: exportRecords }, '기록 내보내기'),
       ),
       section(
         '가져오기',
-        h('p', { class: 'hint' }, '내보낸 JSON 파일로 기록을 복원합니다. 현재 기록은 덮어씁니다.'),
+        h('p', { class: 'hint' }, '내보낸 JSON 파일로 기록과 즐겨찾기를 복원합니다. 현재 내용은 덮어씁니다.'),
         h('button', { type: 'button', class: 'btn btn-block', onclick: () => fileInput.click() }, '파일 선택해서 가져오기'),
         fileInput,
       ),
       section(
         '초기화',
-        h('p', { class: 'hint' }, '모든 풀이 기록, 모의고사 임시저장, 단원별 이어서 풀기 위치를 지웁니다. 되돌릴 수 없습니다.'),
+        h('p', { class: 'hint' }, '모든 풀이 기록, 모의고사 임시저장, 단원별 이어서 풀기 위치를 지웁니다. 즐겨찾기는 지우지 않습니다. 되돌릴 수 없습니다.'),
         h(
           'button',
           {
@@ -1401,6 +1552,7 @@
       return;
     }
     state.records = loadRecords();
+    state.favorites = loadFavorites();
     state.mockForm = {
       units: new Set(state.units.map((u) => u.code)),
       count: COUNT_OPTIONS[0],
@@ -1415,6 +1567,7 @@
     // 다른 탭에서 기록이 바뀌면 반영
     window.addEventListener('storage', (e) => {
       if (e.key === RECORDS_KEY) state.records = loadRecords();
+      if (e.key === FAVORITES_KEY) state.favorites = loadFavorites();
     });
     render();
   }
