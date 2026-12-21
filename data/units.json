@@ -2,5 +2,6 @@
   { "code": "u01", "name": "농협정체성을깨워라", "file": "unit-01.json" },
   { "code": "u02", "name": "농협의 조직과 사업의 이해", "file": "unit-02.json" },
   { "code": "u03", "name": "역사의수레바퀴", "file": "unit-03.json" },
-  { "code": "u04", "name": "농업의 이해", "file": "unit-04.json" }
+  { "code": "u04", "name": "농업의 이해", "file": "unit-04.json" },
+  { "code": "u05", "name": "농협의 수익", "file": "unit-05.json" }
 ]
