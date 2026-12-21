@@ -332,10 +332,11 @@
    *   answers: { id: 값 }, checked: { id: true }, index }
    * - 객관식 answers 값은 원래 보기 인덱스. choiceOrders는 화면 표시용.
    * - checked: 즉시 피드백 모드에서 이미 제출(기록 반영)한 문제.
-   * - 단원별 풀기만: unit(단원 코드), numberOffset(단원 안에서 첫 문제 앞의 문제 수), fullTotal(단원 전체 문제 수)
-   *   → 이어서 풀 때 남은 문제만 담되 번호는 단원 기준으로 보여준다.
+   * - 단원별 풀기만: unit(단원 코드), startIndex(이어서 풀기로 시작한 위치, 처음부터면 0)
+   *   → 이어서 풀어도 단원 전체 문제를 담아 앞 문제로 돌아갈 수 있다.
+   *     시작 위치 앞의 문제 중 답하지 않은 것은 채점에서 뺀다(isSkipped).
    */
-  function makeSession({ mode, title, grading, ids, shuffleChoices, unit, numberOffset = 0, fullTotal }) {
+  function makeSession({ mode, title, grading, ids, shuffleChoices, unit, startIndex = 0 }) {
     const choiceOrders = {};
     for (const id of ids) {
       const q = state.qMap.get(id);
@@ -353,9 +354,9 @@
       choiceOrders,
       answers: {},
       checked: {},
-      index: 0,
+      index: startIndex,
       createdAt: new Date().toISOString(),
-      ...(unit ? { unit, numberOffset, fullTotal: fullTotal ?? ids.length } : {}),
+      ...(unit ? { unit, startIndex } : {}),
     };
   }
 
@@ -484,12 +485,17 @@
         unit: unit.code,
         title: unit.name,
         grading: state.unitGrading,
-        ids: qs.slice(fromIndex).map((q) => q.id),
+        ids: qs.map((q) => q.id),
         shuffleChoices: false,
-        numberOffset: fromIndex,
-        fullTotal: qs.length,
+        startIndex: clamp(fromIndex, 0, Math.max(qs.length - 1, 0)),
       }),
     );
+  }
+
+  /** 이어서 풀기로 시작한 세션에서, 시작 위치 앞의 문제 중 답하지 않은 문제(채점에서 제외) */
+  function isSkipped(s, i) {
+    const id = s.questionIds[i];
+    return i < (s.startIndex || 0) && !isAnswered(state.qMap.get(id), s.answers[id]);
   }
 
   function startSession(session) {
@@ -522,16 +528,16 @@
   function finishSession() {
     const s = state.session;
     const items = [];
-    for (const id of s.questionIds) {
+    s.questionIds.forEach((id, i) => {
       const q = state.qMap.get(id);
-      if (!q) continue;
+      if (!q || isSkipped(s, i)) return; // 이어서 풀기 시작 위치 앞의 안 푼 문제는 채점하지 않음
       const answer = s.answers[id];
       const correct = grade(q, answer);
       if (!s.checked[id]) updateRecord(id, correct); // 즉시 피드백에서 제출한 문제는 이미 반영됨
-      items.push({ id, answer, correct });
-    }
+      items.push({ id, answer, correct, no: i + 1 });
+    });
     saveRecords();
-    state.result = { title: s.title, items, choiceOrders: s.choiceOrders, numberOffset: s.numberOffset || 0 };
+    state.result = { title: s.title, items, choiceOrders: s.choiceOrders };
     state.resultFilter = 'all';
     if (s.mode === 'mock') clearDraft();
     if (s.mode === 'unit') saveUnitPositionOnFinish(s);
@@ -541,7 +547,7 @@
 
   function confirmFinish() {
     const s = state.session;
-    const unanswered = s.questionIds.filter((id) => !isAnswered(state.qMap.get(id), s.answers[id])).length;
+    const unanswered = s.questionIds.filter((id, i) => !isSkipped(s, i) && !isAnswered(state.qMap.get(id), s.answers[id])).length;
     let msg = null;
     if (unanswered > 0) msg = `아직 답하지 않은 문제가 ${unanswered}개 있습니다.\n미응답 문제는 오답으로 처리됩니다. 채점할까요?`;
     else if (s.grading === 'batch') msg = '제출하고 채점할까요?';
@@ -1221,8 +1227,6 @@
       return null;
     }
     const total = s.questionIds.length;
-    const offset = s.numberOffset || 0; // 단원별 이어서 풀기: 번호를 단원 기준으로 표시
-    const fullTotal = s.fullTotal || total;
     s.index = clamp(s.index, 0, total - 1);
     const id = s.questionIds[s.index];
     const q = state.qMap.get(id);
@@ -1378,7 +1382,7 @@
         if (i === s.index) cls += ' current';
         if (instant && s.checked[qid]) cls += grade(qq, s.answers[qid]) ? ' cell-ok' : ' cell-ng';
         else if (isAnswered(qq, s.answers[qid])) cls += ' answered';
-        const no = offset + i + 1;
+        const no = i + 1;
         const b = h('button', { type: 'button', class: cls, 'aria-label': `${no}번 문제로 이동`, onclick: () => goToQuestion(i) }, String(no));
         paletteCells.push(b);
         return b;
@@ -1394,9 +1398,9 @@
         { class: 'topbar' },
         h('button', { type: 'button', class: 'btn-text', onclick: exitQuiz }, '나가기'),
         h('h1', { class: 'topbar-title' }, s.title),
-        h('span', { class: 'counter' }, `${offset + s.index + 1} / ${fullTotal}`),
+        h('span', { class: 'counter' }, `${s.index + 1} / ${total}`),
       ),
-      progressBar((offset + s.index + 1) / fullTotal, 'bar-thin'),
+      progressBar((s.index + 1) / total, 'bar-thin'),
       h('article', { class: 'card question-card' }, tags(q), h('p', { class: 'question-text pre' }, q.question), answerArea),
       feedback,
       h('div', { class: 'actions' }, primary, nav),
@@ -1504,7 +1508,7 @@
             'div',
             { class: 'result-head' },
             h('span', { class: 'mark', 'aria-label': it.correct ? '정답' : '오답' }, it.correct ? 'O' : 'X'),
-            h('span', { class: 'result-no' }, `${(r.numberOffset || 0) + items.indexOf(it) + 1}번`),
+            h('span', { class: 'result-no' }, `${it.no || items.indexOf(it) + 1}번`),
             tags(q),
           ),
           h('p', { class: 'question-text pre' }, q.question),
