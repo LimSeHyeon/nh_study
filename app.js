@@ -1,7 +1,7 @@
 'use strict';
 
 /*
- * 연수원 문제 풀이 앱
+ * 범농협 교육과정 문제 풀이 앱
  * - 순수 JS, 외부 라이브러리 없음
  * - 사용자 데이터는 localStorage에만 저장 (문제별 기록 + 모의고사 임시저장)
  * - 설계와 운영 규칙은 CLAUDE.md 참고
@@ -789,7 +789,7 @@
     return h(
       'div',
       { class: 'view' },
-      h('header', { class: 'hero' }, h('h1', null, '연수원 문제 풀이'), h('p', { class: 'muted' }, '단원별 연습 · 모의고사 · 오답 복습')),
+      h('header', { class: 'hero' }, h('h1', null, '범농협 교육과정 문제 풀이'), h('p', { class: 'muted' }, '단원별 연습 · 모의고사 · 오답 복습')),
       loadErrorNotice(),
       draft ? draftBanner(draft, () => go('#/mock')) : null,
       h(
