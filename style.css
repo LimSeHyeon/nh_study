@@ -380,3 +380,5 @@ button:disabled { cursor: default; }
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+.hint-top { margin: 0 0 10px; }

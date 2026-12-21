@@ -39,6 +39,7 @@
     resultFilter: 'all',
     unitGrading: 'instant',
     wrongGrading: 'instant',
+    wrongExcluded: new Set(), // 오답 풀기에서 선택 해제한 단원 코드 (메모리에만 보관)
     favGrading: 'instant',
     favorites: {},
     retryGrading: 'instant',
@@ -1067,16 +1068,32 @@
       return h('div', { class: 'view' }, children);
     }
 
+    // 오답이 있는 단원만 고를 수 있게 보여준다. 기본은 전체 선택.
+    const unitsWithWrong = state.units
+      .map((u) => ({ unit: u, count: wrongQs.filter((q) => q.unit === u.code).length }))
+      .filter((x) => x.count > 0);
+    const excluded = state.wrongExcluded;
+    const selectedQs = wrongQs.filter((q) => !excluded.has(q.unit));
+    const allSelected = unitsWithWrong.every((x) => !excluded.has(x.unit.code));
+
     children.push(
       section(
         `틀린 적이 있는 문제 ${wrongQs.length}개`,
+        h('p', { class: 'hint hint-top' }, '풀 단원을 고르세요.'),
         h(
-          'ul',
-          { class: 'count-list' },
-          state.units.map((u) => {
-            const c = wrongQs.filter((q) => q.unit === u.code).length;
-            return c ? h('li', null, h('span', null, u.name), h('span', { class: 'muted' }, `${c}개`)) : null;
+          'div',
+          { class: 'chips' },
+          chip(`전체 (${wrongQs.length})`, allSelected, (v) => {
+            state.wrongExcluded = new Set(v ? [] : unitsWithWrong.map((x) => x.unit.code));
+            rerender();
           }),
+          unitsWithWrong.map(({ unit, count }) =>
+            chip(`${unit.name} (${count})`, !excluded.has(unit.code), (v) => {
+              if (v) excluded.delete(unit.code);
+              else excluded.add(unit.code);
+              rerender();
+            }),
+          ),
         ),
         h('p', { class: 'hint' }, '한 번이라도 틀린 문제는 다시 맞혀도 이 목록에 남습니다.'),
       ),
@@ -1092,18 +1109,19 @@
         {
           type: 'button',
           class: 'btn btn-primary btn-block btn-lg',
+          disabled: selectedQs.length === 0,
           onclick: () =>
             startSession(
               makeSession({
                 mode: 'wrong',
                 title: '오답 다시 풀기',
                 grading: state.wrongGrading,
-                ids: wrongQs.map((q) => q.id),
+                ids: selectedQs.map((q) => q.id),
                 shuffleChoices: false,
               }),
             ),
         },
-        `${wrongQs.length}문제 풀기`,
+        selectedQs.length ? `${selectedQs.length}문제 풀기` : '단원을 선택하세요',
       ),
     );
     return h('div', { class: 'view' }, children);
