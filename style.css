@@ -382,3 +382,26 @@ button:disabled { cursor: default; }
 }
 
 .hint-top { margin: 0 0 10px; }
+
+/* 오답: 문제 번호로 고르기 */
+.pick-box summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+.pick-group { margin-top: 14px; }
+.pick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.pick-unit { font-weight: 700; font-size: 0.95rem; }
+.pick-toggle { color: var(--primary); font-weight: 600; font-size: 0.9rem; }
+.pick-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pick-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.pick-item.on { border-color: #bfd3fe; background: var(--primary-weak); }
+.pick-item input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--primary); }
+.pick-no { font-weight: 800; min-width: 2.6em; font-variant-numeric: tabular-nums; }
+.pick-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pick-q { font-size: 0.92rem; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.pick-meta { font-size: 0.8rem; color: var(--muted); }

@@ -40,6 +40,8 @@
     unitGrading: 'instant',
     wrongGrading: 'instant',
     wrongExcluded: new Set(), // 오답 풀기에서 선택 해제한 단원 코드 (메모리에만 보관)
+    wrongExcludedQs: new Set(), // 오답 풀기에서 선택 해제한 문제 ID (메모리에만 보관)
+    wrongPickOpen: false, // '문제 번호로 고르기' 펼침 상태
     favGrading: 'instant',
     favorites: {},
     retryGrading: 'instant',
@@ -1073,8 +1075,76 @@
       .map((u) => ({ unit: u, count: wrongQs.filter((q) => q.unit === u.code).length }))
       .filter((x) => x.count > 0);
     const excluded = state.wrongExcluded;
-    const selectedQs = wrongQs.filter((q) => !excluded.has(q.unit));
+    const excludedQs = state.wrongExcludedQs;
+    const inUnits = wrongQs.filter((q) => !excluded.has(q.unit)); // 선택한 단원의 오답
+    const selectedQs = inUnits.filter((q) => !excludedQs.has(q.id)); // 그중 체크된 문제
     const allSelected = unitsWithWrong.every((x) => !excluded.has(x.unit.code));
+
+    // 문제 번호 = 단원 안에서의 순서(단원별 풀기 화면의 번호와 같음)
+    const numberOf = (q) => (state.qByUnit.get(q.unit) || []).indexOf(q) + 1;
+
+    const pickGroups = unitsWithWrong
+      .filter((x) => !excluded.has(x.unit.code))
+      .map(({ unit }) => {
+        const qs = inUnits.filter((q) => q.unit === unit.code);
+        const allOn = qs.every((q) => !excludedQs.has(q.id));
+        return h(
+          'div',
+          { class: 'pick-group' },
+          h(
+            'div',
+            { class: 'pick-head' },
+            h('span', { class: 'pick-unit' }, unit.name),
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'btn-text pick-toggle',
+                onclick: () => {
+                  for (const q of qs) {
+                    if (allOn) excludedQs.add(q.id);
+                    else excludedQs.delete(q.id);
+                  }
+                  rerender();
+                },
+              },
+              allOn ? '모두 해제' : '모두 선택',
+            ),
+          ),
+          h(
+            'ul',
+            { class: 'pick-list' },
+            qs.map((q) => {
+              const on = !excludedQs.has(q.id);
+              const r = state.records[q.id];
+              return h(
+                'li',
+                null,
+                h(
+                  'label',
+                  { class: `pick-item${on ? ' on' : ''}` },
+                  h('input', {
+                    type: 'checkbox',
+                    checked: on,
+                    onchange: (e) => {
+                      if (e.target.checked) excludedQs.delete(q.id);
+                      else excludedQs.add(q.id);
+                      rerender();
+                    },
+                  }),
+                  h('span', { class: 'pick-no' }, `${numberOf(q)}번`),
+                  h(
+                    'span',
+                    { class: 'pick-body' },
+                    h('span', { class: 'pick-q' }, q.question),
+                    h('span', { class: 'pick-meta' }, `${TYPE_LABEL[q.type]} · 틀린 횟수 ${r.wrongCount}회 · 최근 ${r.lastResult ? '정답' : '오답'}`),
+                  ),
+                ),
+              );
+            }),
+          ),
+        );
+      });
 
     children.push(
       section(
@@ -1097,6 +1167,20 @@
         ),
         h('p', { class: 'hint' }, '한 번이라도 틀린 문제는 다시 맞혀도 이 목록에 남습니다.'),
       ),
+      inUnits.length
+        ? h(
+            'details',
+            {
+              class: 'card pick-box',
+              open: state.wrongPickOpen,
+              ontoggle: (e) => {
+                state.wrongPickOpen = e.target.open;
+              },
+            },
+            h('summary', null, `문제 번호로 고르기 · ${inUnits.length}개 중 ${selectedQs.length}개 선택`),
+            pickGroups,
+          )
+        : null,
       section(
         '채점 방식',
         gradingPicker('wrong-grading', state.wrongGrading, (v) => {
@@ -1121,7 +1205,7 @@
               }),
             ),
         },
-        selectedQs.length ? `${selectedQs.length}문제 풀기` : '단원을 선택하세요',
+        selectedQs.length ? `${selectedQs.length}문제 풀기` : inUnits.length ? '문제를 선택하세요' : '단원을 선택하세요',
       ),
     );
     return h('div', { class: 'view' }, children);
