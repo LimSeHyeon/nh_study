@@ -4,5 +4,6 @@
   { "code": "u03", "name": "역사의 수레바퀴", "file": "unit-03.json" },
   { "code": "u04", "name": "농업의 이해", "file": "unit-04.json" },
   { "code": "u05", "name": "농협의 수익", "file": "unit-05.json" },
-  { "code": "u06", "name": "셀프리더십 역할이해", "file": "unit-06.json" }
+  { "code": "u06", "name": "셀프리더십 역할이해", "file": "unit-06.json" },
+  { "code": "u07", "name": "M1 맥락 이해력", "file": "unit-07.json" }
 ]
