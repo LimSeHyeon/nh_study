@@ -14,6 +14,8 @@
   const DRAFT_KEY = 'quizapp.mockDraft.v1'; // 모의고사 임시저장 (문제 본문은 저장하지 않음)
   const FAVORITES_KEY = 'quizapp.favorites.v1'; // 즐겨찾기 { questionId: addedAt }
   const UNIT_PROGRESS_KEY = 'quizapp.unitProgress.v1'; // 단원별 풀기 이어서 풀 위치 { unitCode: { questionId, updatedAt } }
+  const SETTINGS_KEY = 'quizapp.settings.v1'; // 설정 { timerOn, timerSeconds }
+  const TIMER_OPTIONS = [10, 15, 20]; // 문제별 제한 시간(초)
   const TYPES = ['mcq', 'ox', 'short'];
   const TYPE_LABEL = { mcq: '객관식', ox: 'OX', short: '단답형' };
   const GRADING_OPTIONS = [
@@ -46,7 +48,29 @@
     favorites: {},
     retryGrading: 'instant',
     mockForm: null,
+    settings: { timerOn: false, timerSeconds: 15 },
   };
+
+  // ---- 설정 (타이머) ----
+  function loadSettings() {
+    const raw = readJSON(SETTINGS_KEY);
+    const o = isObj(raw) ? raw : {};
+    return {
+      timerOn: o.timerOn === true,
+      timerSeconds: TIMER_OPTIONS.includes(o.timerSeconds) ? o.timerSeconds : 15,
+    };
+  }
+
+  function saveSettings() {
+    writeJSON(SETTINGS_KEY, state.settings);
+  }
+
+  // ---- 문제별 타이머: 화면이 바뀔 때마다(render) 멈추고, 풀이 화면이 필요하면 다시 건다 ----
+  let timerHandle = null;
+  function stopTimer() {
+    if (timerHandle) clearInterval(timerHandle);
+    timerHandle = null;
+  }
 
   const app = document.getElementById('app');
 
@@ -332,6 +356,8 @@
    *   answers: { id: 값 }, checked: { id: true }, index }
    * - 객관식 answers 값은 원래 보기 인덱스. choiceOrders는 화면 표시용.
    * - checked: 즉시 피드백 모드에서 이미 제출(기록 반영)한 문제.
+   * - timer: 문제별 제한 시간(초, 0이면 끔). 시작할 때 설정값을 복사한다.
+   *   timeLeft: { id: 남은 초 } (문제를 벗어나면 멈추고, 돌아오면 남은 시간부터), timedOut: { id: true } (시간 초과 → 오답)
    * - 단원별 풀기만: unit(단원 코드), startIndex(이어서 풀기로 시작한 위치, 처음부터면 0)
    *   → 이어서 풀어도 단원 전체 문제를 담아 앞 문제로 돌아갈 수 있다.
    *     시작 위치 앞의 문제 중 답하지 않은 것은 채점에서 뺀다(isSkipped).
@@ -356,6 +382,9 @@
       checked: {},
       index: startIndex,
       createdAt: new Date().toISOString(),
+      timer: state.settings.timerOn ? state.settings.timerSeconds : 0,
+      timeLeft: {},
+      timedOut: {},
       ...(unit ? { unit, startIndex } : {}),
     };
   }
@@ -385,7 +414,12 @@
       checked: {},
       index: 0,
       createdAt: typeof s.createdAt === 'string' ? s.createdAt : new Date().toISOString(),
+      timer: TIMER_OPTIONS.includes(s.timer) ? s.timer : 0,
+      timeLeft: {},
+      timedOut: {},
     };
+    const timeLeft = isObj(s.timeLeft) ? s.timeLeft : {};
+    const timedOut = isObj(s.timedOut) ? s.timedOut : {};
 
     for (const id of ids) {
       const q = state.qMap.get(id);
@@ -405,7 +439,12 @@
         a = undefined;
       }
       if (a !== undefined) out.answers[id] = a;
-      if (checked[id] === true && a !== undefined) out.checked[id] = true;
+      if (out.timer && timedOut[id] === true) {
+        out.timedOut[id] = true;
+        if (out.grading === 'instant') out.checked[id] = true;
+      } else if (checked[id] === true && a !== undefined) out.checked[id] = true;
+      const left = timeLeft[id];
+      if (out.timer && typeof left === 'number' && left >= 0 && left <= out.timer) out.timeLeft[id] = left;
     }
 
     // 현재 위치는 '보던 문제'를 기준으로 맞춘다.
@@ -464,7 +503,7 @@
   function saveUnitPosition() {
     const s = state.session;
     const id = s.questionIds[s.index];
-    const done = s.grading === 'instant' && s.checked[id];
+    const done = (s.grading === 'instant' && s.checked[id]) || isTimedOut(s, id);
     setUnitResume(s.unit, done ? s.questionIds[s.index + 1] || null : id);
   }
 
@@ -472,7 +511,7 @@
   function saveUnitPositionOnFinish(s) {
     let last = -1;
     s.questionIds.forEach((id, i) => {
-      if (isAnswered(state.qMap.get(id), s.answers[id])) last = i;
+      if (isTimedOut(s, id) || isAnswered(state.qMap.get(id), s.answers[id])) last = i;
     });
     if (last >= 0) setUnitResume(s.unit, s.questionIds[last + 1] || null);
   }
@@ -492,10 +531,19 @@
     );
   }
 
-  /** 이어서 풀기로 시작한 세션에서, 시작 위치 앞의 문제 중 답하지 않은 문제(채점에서 제외) */
+  /** 이어서 풀기로 시작한 세션에서, 시작 위치 앞의 문제 중 답하지 않은(시간 초과도 아닌) 문제(채점에서 제외) */
   function isSkipped(s, i) {
     const id = s.questionIds[i];
-    return i < (s.startIndex || 0) && !isAnswered(state.qMap.get(id), s.answers[id]);
+    return i < (s.startIndex || 0) && !isTimedOut(s, id) && !isAnswered(state.qMap.get(id), s.answers[id]);
+  }
+
+  function isTimedOut(s, id) {
+    return !!(s.timedOut && s.timedOut[id]);
+  }
+
+  /** 세션 안에서의 정답 여부: 시간 초과면 답과 관계없이 오답 */
+  function isCorrectIn(s, id) {
+    return !isTimedOut(s, id) && grade(state.qMap.get(id), s.answers[id]);
   }
 
   function startSession(session) {
@@ -532,9 +580,9 @@
       const q = state.qMap.get(id);
       if (!q || isSkipped(s, i)) return; // 이어서 풀기 시작 위치 앞의 안 푼 문제는 채점하지 않음
       const answer = s.answers[id];
-      const correct = grade(q, answer);
+      const correct = isCorrectIn(s, id);
       if (!s.checked[id]) updateRecord(id, correct); // 즉시 피드백에서 제출한 문제는 이미 반영됨
-      items.push({ id, answer, correct, no: i + 1 });
+      items.push({ id, answer, correct, no: i + 1, ...(isTimedOut(s, id) ? { timedOut: true } : {}) });
     });
     saveRecords();
     state.result = { title: s.title, items, choiceOrders: s.choiceOrders };
@@ -547,11 +595,17 @@
 
   function confirmFinish() {
     const s = state.session;
-    const unanswered = s.questionIds.filter((id, i) => !isSkipped(s, i) && !isAnswered(state.qMap.get(id), s.answers[id])).length;
+    const unanswered = s.questionIds.filter(
+      (id, i) => !isSkipped(s, i) && !isTimedOut(s, id) && !isAnswered(state.qMap.get(id), s.answers[id]),
+    ).length;
     let msg = null;
     if (unanswered > 0) msg = `아직 답하지 않은 문제가 ${unanswered}개 있습니다.\n미응답 문제는 오답으로 처리됩니다. 채점할까요?`;
     else if (s.grading === 'batch') msg = '제출하고 채점할까요?';
-    if (msg && !confirm(msg)) return;
+    stopTimer(); // 확인 창이 떠 있는 동안에는 시간이 흐르지 않게
+    if (msg && !confirm(msg)) {
+      rerender();
+      return;
+    }
     finishSession();
   }
 
@@ -569,7 +623,11 @@
         ? '풀이를 그만둘까요?\n지금까지 제출한 문제의 기록은 저장되어 있습니다.'
         : '풀이를 그만둘까요?\n일괄 채점 모드라 지금까지 고른 답은 저장되지 않습니다.';
     if (s.mode === 'unit') msg += '\n다음에 단원별 풀기에서 이어서 풀 수 있습니다.';
-    if (!confirm(msg)) return;
+    stopTimer();
+    if (!confirm(msg)) {
+      rerender();
+      return;
+    }
     state.session = null;
     go('#/');
   }
@@ -606,6 +664,7 @@
   }
 
   function render() {
+    stopTimer();
     const route = location.hash.replace(/^#/, '') || '/';
     const view = (ROUTES[route] || viewHome)();
     if (view) app.replaceChildren(view);
@@ -728,12 +787,12 @@
     );
   }
 
-  function answerInfo(q, answer, order) {
+  function answerInfo(q, answer, order, timedOut = false) {
     return h(
       'dl',
       { class: 'answer-info' },
       h('dt', null, '내 답'),
-      h('dd', null, fmtAnswer(q, answer, order)),
+      h('dd', null, fmtAnswer(q, answer, order) + (timedOut ? ' · ⏰ 시간 초과' : '')),
       h('dt', null, '정답'),
       h('dd', null, fmtCorrect(q, order)),
       h('dt', null, '해설'),
@@ -778,6 +837,43 @@
   // ---------------------------------------------------------------------------
   // 화면: 홈
   // ---------------------------------------------------------------------------
+  function timerSettingCard() {
+    const set = state.settings;
+    return h(
+      'section',
+      { class: 'card timer-setting' },
+      h(
+        'label',
+        { class: 'switch-row' },
+        h(
+          'span',
+          { class: 'switch-text' },
+          h('span', { class: 'switch-title' }, '⏱ 문제별 타이머'),
+          h('span', { class: 'switch-desc' }, set.timerOn ? `문제마다 ${set.timerSeconds}초 · 시간이 다 되면 오답` : '꺼짐 · 시간 제한 없이 풉니다'),
+        ),
+        h('input', {
+          type: 'checkbox',
+          class: 'switch',
+          role: 'switch',
+          checked: set.timerOn,
+          'aria-checked': String(set.timerOn),
+          onchange: (e) => {
+            set.timerOn = e.target.checked;
+            saveSettings();
+            rerender();
+          },
+        }),
+      ),
+      set.timerOn
+        ? segmented('timer-seconds', TIMER_OPTIONS.map((t) => ({ value: t, label: `${t}초` })), set.timerSeconds, (v) => {
+            set.timerSeconds = Number(v);
+            saveSettings();
+            rerender();
+          })
+        : null,
+    );
+  }
+
   function viewHome() {
     const st = statsFor([...state.qMap.values()]);
     const draft = loadDraft();
@@ -806,6 +902,7 @@
         stat('정답률', fmtRate(st.rate)),
         stat('오답 문제', st.wrong),
       ),
+      timerSettingCard(),
       h(
         'nav',
         { class: 'menu' },
@@ -1233,6 +1330,8 @@
     const order = s.choiceOrders[id];
     const instant = s.grading === 'instant';
     const checked = instant && s.checked[id] === true;
+    const timedOut = isTimedOut(s, id);
+    const locked = checked || timedOut; // 더 이상 답을 바꿀 수 없음
     const answer = s.answers[id];
     const isLast = s.index === total - 1;
 
@@ -1242,7 +1341,7 @@
     const answeredCount = () => s.questionIds.filter((qid) => isAnswered(state.qMap.get(qid), s.answers[qid])).length;
 
     function setAnswer(value, redraw = true) {
-      if (checked) return;
+      if (locked) return;
       if (value === undefined) delete s.answers[id];
       else s.answers[id] = value;
       persist();
@@ -1258,13 +1357,61 @@
     }
 
     function submitCurrent() {
-      if (!isAnswered(q, s.answers[id])) return;
+      if (locked || !isAnswered(q, s.answers[id])) return;
       s.checked[id] = true;
       updateRecord(id, grade(q, s.answers[id]));
       saveRecords();
       persist();
       rerender();
       document.querySelector('.feedback')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    function timeoutCurrent() {
+      if (state.session !== s || s.questionIds[s.index] !== id || isTimedOut(s, id)) return;
+      s.timedOut[id] = true;
+      s.timeLeft[id] = 0;
+      if (instant && !s.checked[id]) {
+        s.checked[id] = true;
+        updateRecord(id, false);
+        saveRecords();
+      }
+      persist();
+      toast('⏰ 시간 초과! 오답으로 처리됩니다.');
+      rerender();
+    }
+
+    // 타이머
+    let timerEl = null;
+    if (s.timer > 0 && !locked) {
+      const start = typeof s.timeLeft[id] === 'number' ? s.timeLeft[id] : s.timer;
+      const fill = h('div', { class: 'timer-fill' });
+      const text = h('span', { class: 'timer-text' });
+      timerEl = h('div', { class: 'timer', role: 'timer', 'aria-label': '남은 시간' }, h('div', { class: 'timer-bar' }, fill), text);
+      const t0 = performance.now();
+      let shownSec = -1;
+      const tick = (initial = false) => {
+        if (state.session !== s || s.questionIds[s.index] !== id) {
+          stopTimer();
+          return;
+        }
+        const left = Math.max(0, start - (performance.now() - t0) / 1000);
+        s.timeLeft[id] = Math.round(left * 10) / 10;
+        fill.style.width = `${(left / s.timer) * 100}%`;
+        const sec = Math.ceil(left);
+        if (sec !== shownSec) {
+          shownSec = sec;
+          text.textContent = `⏱ ${sec}초`;
+          timerEl.classList.toggle('warn', sec <= 5);
+          if (s.mode === 'mock') writeJSON(DRAFT_KEY, s); // 남은 시간도 임시저장
+        }
+        if (left <= 0 && !initial) {
+          stopTimer();
+          timeoutCurrent();
+        }
+      };
+      tick(true); // 첫 표시만 (시간 초과 처리는 그리기가 끝난 뒤 interval에서)
+      stopTimer();
+      timerHandle = setInterval(tick, 100);
     }
 
     // 답 입력 영역
@@ -1282,7 +1429,7 @@
           }
           return h(
             'button',
-            { type: 'button', class: cls, disabled: checked, 'aria-pressed': String(answer === orig), onclick: () => setAnswer(orig) },
+            { type: 'button', class: cls, disabled: locked, 'aria-pressed': String(answer === orig), onclick: () => setAnswer(orig) },
             h('span', { class: 'choice-num' }, choiceLabel(pos)),
             h('span', { class: 'choice-text' }, q.choices[orig]),
           );
@@ -1301,7 +1448,7 @@
           }
           return h(
             'button',
-            { type: 'button', class: cls, disabled: checked, 'aria-pressed': String(answer === v), 'aria-label': v ? '맞다 (O)' : '틀리다 (X)', onclick: () => setAnswer(v) },
+            { type: 'button', class: cls, disabled: locked, 'aria-pressed': String(answer === v), 'aria-label': v ? '맞다 (O)' : '틀리다 (X)', onclick: () => setAnswer(v) },
             v ? 'O' : 'X',
           );
         }),
@@ -1316,7 +1463,7 @@
           value: typeof answer === 'string' ? answer : '',
           placeholder: '답을 입력하세요',
           'aria-label': '답 입력',
-          disabled: checked,
+          disabled: locked,
           autocomplete: 'off',
           autocapitalize: 'off',
           spellcheck: false,
@@ -1335,12 +1482,20 @@
     // 즉시 피드백
     let feedback = null;
     if (checked) {
-      const ok = grade(q, answer);
+      const ok = isCorrectIn(s, id);
       feedback = h(
         'section',
         { class: `feedback ${ok ? 'ok' : 'ng'}`, 'aria-live': 'polite' },
-        h('p', { class: 'feedback-title' }, ok ? '⭕ 정답입니다' : '❌ 오답입니다'),
-        answerInfo(q, answer, order),
+        h('p', { class: 'feedback-title' }, ok ? '⭕ 정답입니다' : timedOut ? '⏰ 시간 초과 · 오답입니다' : '❌ 오답입니다'),
+        answerInfo(q, answer, order, timedOut),
+      );
+    } else if (timedOut) {
+      // 일괄 채점: 정답은 채점 후에 보여준다
+      feedback = h(
+        'section',
+        { class: 'feedback ng', 'aria-live': 'polite' },
+        h('p', { class: 'feedback-title' }, '⏰ 시간 초과'),
+        h('p', { class: 'hint' }, '이 문제는 오답으로 처리됩니다. 다음 문제로 넘어가세요.'),
       );
     }
 
@@ -1380,7 +1535,8 @@
         const qq = state.qMap.get(qid);
         let cls = 'cell';
         if (i === s.index) cls += ' current';
-        if (instant && s.checked[qid]) cls += grade(qq, s.answers[qid]) ? ' cell-ok' : ' cell-ng';
+        if (instant && s.checked[qid]) cls += isCorrectIn(s, qid) ? ' cell-ok' : ' cell-ng';
+        else if (isTimedOut(s, qid)) cls += ' cell-ng';
         else if (isAnswered(qq, s.answers[qid])) cls += ' answered';
         const no = i + 1;
         const b = h('button', { type: 'button', class: cls, 'aria-label': `${no}번 문제로 이동`, onclick: () => goToQuestion(i) }, String(no));
@@ -1401,6 +1557,7 @@
         h('span', { class: 'counter' }, `${s.index + 1} / ${total}`),
       ),
       progressBar((s.index + 1) / total, 'bar-thin'),
+      timerEl,
       h('article', { class: 'card question-card' }, tags(q), h('p', { class: 'question-text pre' }, q.question), answerArea),
       feedback,
       h('div', { class: 'actions' }, primary, nav),
@@ -1512,7 +1669,7 @@
             tags(q),
           ),
           h('p', { class: 'question-text pre' }, q.question),
-          answerInfo(q, it.answer, r.choiceOrders[it.id]),
+          answerInfo(q, it.answer, r.choiceOrders[it.id], it.timedOut),
         );
       }),
       h('button', { type: 'button', class: 'btn btn-block', onclick: () => go('#/') }, '홈으로'),
@@ -1659,6 +1816,7 @@
     }
     state.records = loadRecords();
     state.favorites = loadFavorites();
+    state.settings = loadSettings();
     state.mockForm = {
       units: new Set(state.units.map((u) => u.code)),
       count: COUNT_OPTIONS[0],
@@ -1674,6 +1832,7 @@
     window.addEventListener('storage', (e) => {
       if (e.key === RECORDS_KEY) state.records = loadRecords();
       if (e.key === FAVORITES_KEY) state.favorites = loadFavorites();
+      if (e.key === SETTINGS_KEY) state.settings = loadSettings();
     });
     render();
   }
