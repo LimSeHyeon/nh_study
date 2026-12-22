@@ -155,6 +155,68 @@
       "explanation": "업무 마감시한, 중간점검일, 최종 보고일은 '기한'에 해당합니다. 목기산보: 목적(업무의 목적과 지시 배경 파악) / 기한(업무 마감시한, 중간점검일, 최종 보고일) / 산출물(결과물 형식, 내용, 완성 이미지) / 보고방법(보고 형식(문서, 구두), 보고 시간, 보고 관련자)."
     },
     {
+      "id": "u09-031",
+      "type": "ox",
+      "question": "목기산보의 '목적'은 업무의 목적과 지시 배경을 파악하는 것이다.",
+      "answer": true,
+      "explanation": "목기산보: 목적(업무의 목적과 지시 배경) / 기한(마감시한, 중간점검일, 최종 보고일) / 산출물(결과물 형식, 내용, 완성 이미지) / 보고방법(보고 형식(문서, 구두), 보고 시간, 보고 관련자)."
+    },
+    {
+      "id": "u09-032",
+      "type": "mcq",
+      "question": "\"내가 업무를 마감할 일정과 중간 및 최종 보고할 일정 등은 언제인가?\"는 목기산보 중 어떤 항목의 확인 질문인가?",
+      "choices": [
+        "목적",
+        "기한",
+        "산출물",
+        "보고방법"
+      ],
+      "answer": 1,
+      "explanation": "목기산보: 목적(업무의 목적과 지시 배경) / 기한(마감시한, 중간점검일, 최종 보고일) / 산출물(결과물 형식, 내용, 완성 이미지) / 보고방법(보고 형식(문서, 구두), 보고 시간, 보고 관련자)."
+    },
+    {
+      "id": "u09-033",
+      "type": "short",
+      "question": "목기산보 중 결과물 형식, 내용, 완성 이미지를 확인하는 항목은?",
+      "answer": [
+        "산출물"
+      ],
+      "explanation": "목기산보: 목적(업무의 목적과 지시 배경) / 기한(마감시한, 중간점검일, 최종 보고일) / 산출물(결과물 형식, 내용, 완성 이미지) / 보고방법(보고 형식(문서, 구두), 보고 시간, 보고 관련자)."
+    },
+    {
+      "id": "u09-034",
+      "type": "ox",
+      "question": "보고 관련자를 확인하는 것은 목기산보 중 '목적'에 해당한다.",
+      "answer": false,
+      "explanation": "보고 관련자는 '보고방법'에서 확인합니다. 목기산보: 목적(업무의 목적과 지시 배경) / 기한(마감시한, 중간점검일, 최종 보고일) / 산출물(결과물 형식, 내용, 완성 이미지) / 보고방법(보고 형식(문서, 구두), 보고 시간, 보고 관련자)."
+    },
+    {
+      "id": "u09-035",
+      "type": "mcq",
+      "question": "목기산보의 '보고방법'에서 확인할 내용으로 옳은 것은?",
+      "choices": [
+        "보고 형식(문서, 구두), 보고 시간, 보고 관련자",
+        "결과물 형식, 내용, 완성 이미지",
+        "업무 마감시한, 중간점검일, 최종 보고일",
+        "업무의 목적과 지시 배경"
+      ],
+      "answer": 0,
+      "explanation": "목기산보: 목적(업무의 목적과 지시 배경) / 기한(마감시한, 중간점검일, 최종 보고일) / 산출물(결과물 형식, 내용, 완성 이미지) / 보고방법(보고 형식(문서, 구두), 보고 시간, 보고 관련자)."
+    },
+    {
+      "id": "u09-036",
+      "type": "mcq",
+      "question": "팀장이 \"결과는 금요일 회의에서 5분 정도 구두로 보고하고, 부장님도 참석하신다\"고 했다. 이 내용은 목기산보 중 무엇에 해당하는가?",
+      "choices": [
+        "목적",
+        "기한",
+        "산출물",
+        "보고방법"
+      ],
+      "answer": 3,
+      "explanation": "보고 형식(구두), 보고 시간, 보고 관련자는 '보고방법'에 해당합니다. 목기산보: 목적(업무의 목적과 지시 배경) / 기한(마감시한, 중간점검일, 최종 보고일) / 산출물(결과물 형식, 내용, 완성 이미지) / 보고방법(보고 형식(문서, 구두), 보고 시간, 보고 관련자)."
+    },
+    {
       "id": "u09-015",
       "type": "mcq",
       "question": "6W3H에서 3H로 바르게 묶인 것은?",
@@ -332,6 +394,108 @@
       "question": "SMART의 'Specific'은 단순한 목표를 뜻한다.",
       "answer": false,
       "explanation": "Specific은 구체적인 목표입니다. SMART: Specific(구체적인), Measurable(측정가능한), Attainable(달성가능한), Relevant(연관성 있는), Time-based(기간이 있는) 목표."
+    },
+    {
+      "id": "u09-037",
+      "type": "mcq",
+      "question": "6W3H의 'Where'가 뜻하는 것은?",
+      "choices": [
+        "일이 추진되는 장소",
+        "추진하는 일의 내용",
+        "일을 추진하는 담당자 및 협조자",
+        "일을 추진하는 기간"
+      ],
+      "answer": 0,
+      "explanation": "6W3H - Why 배경·목적 / Whom 결과에 영향을 받는 대상 / When 기간·시작·종료일 / What 일의 내용 / Where 장소 / Who 담당자(부서)·협조자(부서) / How 절차와 방법 / How much 투입 예산 및 수익(효과) / How long 단계별 일정."
+    },
+    {
+      "id": "u09-038",
+      "type": "mcq",
+      "question": "6W3H의 'What'이 뜻하는 것은?",
+      "choices": [
+        "일이 추진되는 장소",
+        "일의 대상으로 결과에 영향을 받는 범위나 사람",
+        "추진하는 일의 내용",
+        "일을 추진하는 절차와 방법"
+      ],
+      "answer": 2,
+      "explanation": "6W3H - Why 배경·목적 / Whom 결과에 영향을 받는 대상 / When 기간·시작·종료일 / What 일의 내용 / Where 장소 / Who 담당자(부서)·협조자(부서) / How 절차와 방법 / How much 투입 예산 및 수익(효과) / How long 단계별 일정."
+    },
+    {
+      "id": "u09-039",
+      "type": "ox",
+      "question": "6W3H의 'When'은 일을 추진하는 기간 또는 시작이나 끝나는 날짜를 뜻한다.",
+      "answer": true,
+      "explanation": "6W3H - Why 배경·목적 / Whom 결과에 영향을 받는 대상 / When 기간·시작·종료일 / What 일의 내용 / Where 장소 / Who 담당자(부서)·협조자(부서) / How 절차와 방법 / How much 투입 예산 및 수익(효과) / How long 단계별 일정."
+    },
+    {
+      "id": "u09-040",
+      "type": "short",
+      "question": "6W3H 중 '투입 예산 및 결과로 나타나는 수익(효과)'을 뜻하는 것은? (영어로)",
+      "answer": [
+        "How much",
+        "howmuch"
+      ],
+      "explanation": "6W3H - Why 배경·목적 / Whom 결과에 영향을 받는 대상 / When 기간·시작·종료일 / What 일의 내용 / Where 장소 / Who 담당자(부서)·협조자(부서) / How 절차와 방법 / How much 투입 예산 및 수익(효과) / How long 단계별 일정."
+    },
+    {
+      "id": "u09-041",
+      "type": "mcq",
+      "question": "업무 계획서에 '협조 부서: 마케팅팀'을 적었다. 6W3H 중 무엇에 해당하는가?",
+      "choices": [
+        "Whom",
+        "Who",
+        "Where",
+        "How"
+      ],
+      "answer": 1,
+      "explanation": "Who는 일을 추진하는 담당자(부서) 및 협조자(부서)입니다. 6W3H - Why 배경·목적 / Whom 결과에 영향을 받는 대상 / When 기간·시작·종료일 / What 일의 내용 / Where 장소 / Who 담당자(부서)·협조자(부서) / How 절차와 방법 / How much 투입 예산 및 수익(효과) / How long 단계별 일정."
+    },
+    {
+      "id": "u09-042",
+      "type": "mcq",
+      "question": "행사 계획서에 '대상: 청년 농업인 50명'을 적었다. 6W3H 중 무엇에 해당하는가?",
+      "choices": [
+        "Whom",
+        "Who",
+        "What",
+        "Where"
+      ],
+      "answer": 0,
+      "explanation": "Whom은 일의 대상으로 결과에 영향을 받는 범위나 사람입니다. 6W3H - Why 배경·목적 / Whom 결과에 영향을 받는 대상 / When 기간·시작·종료일 / What 일의 내용 / Where 장소 / Who 담당자(부서)·협조자(부서) / How 절차와 방법 / How much 투입 예산 및 수익(효과) / How long 단계별 일정."
+    },
+    {
+      "id": "u09-043",
+      "type": "mcq",
+      "question": "SMART에서 '구체적인 목표'를 뜻하는 것은?",
+      "choices": [
+        "Measurable",
+        "Specific",
+        "Attainable",
+        "Relevant"
+      ],
+      "answer": 1,
+      "explanation": "SMART: Specific(구체적인), Measurable(측정가능한), Attainable(달성가능한), Relevant(연관성 있는), Time-based(기간이 있는) 목표."
+    },
+    {
+      "id": "u09-044",
+      "type": "ox",
+      "question": "SMART의 'Time-based'는 기간이 있는 목표를 뜻한다.",
+      "answer": true,
+      "explanation": "SMART: Specific(구체적인), Measurable(측정가능한), Attainable(달성가능한), Relevant(연관성 있는), Time-based(기간이 있는) 목표."
+    },
+    {
+      "id": "u09-045",
+      "type": "mcq",
+      "question": "세운 목표가 팀과 조직의 목표와 관련이 있는지 점검했다. SMART 중 어떤 요소를 확인한 것인가?",
+      "choices": [
+        "Specific",
+        "Measurable",
+        "Relevant",
+        "Time-based"
+      ],
+      "answer": 2,
+      "explanation": "Relevant는 연관성 있는 목표입니다. SMART: Specific(구체적인), Measurable(측정가능한), Attainable(달성가능한), Relevant(연관성 있는), Time-based(기간이 있는) 목표."
     }
   ]
 }
