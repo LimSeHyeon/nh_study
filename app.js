@@ -1759,15 +1759,17 @@
         if (instant && s.checked[qid]) status = isCorrectIn(s, qid) ? 'ok' : 'ng';
         else if (isTimedOut(s, qid)) status = 'ng';
         else if (showRecord) {
-          // 단원별 풀기: 저장된 기록의 마지막 결과로 색을 칠한다 (흰색 안 풂 / 파랑 맞음 / 빨강 틀림)
+          // 단원별 풀기: 저장된 기록으로 색을 칠한다 (흰색 안 풂 / 파랑 맞음 / 빨강 틀린 적 있음)
           const rec = state.records[qid];
           if (rec) status = rec.lastResult ? 'ok' : 'ng';
         }
+        // 단원별 풀기: 한 번이라도 틀린 문제는 다시 맞혀도 계속 빨강
+        if (showRecord && state.records[qid]?.wrongCount > 0) status = 'ng';
         if (status) cls += status === 'ok' ? ' cell-ok' : ' cell-ng';
         // 이번 세션에서 답했지만 아직 채점 전이면 점으로 표시
         if (!(instant && s.checked[qid]) && !isTimedOut(s, qid) && isAnswered(qq, s.answers[qid])) cls += ' answered';
         const no = i + 1;
-        const label = showRecord ? ` (${status === 'ok' ? '맞음' : status === 'ng' ? '틀림' : '안 풂'})` : '';
+        const label = showRecord ? ` (${status === 'ok' ? '맞음' : status === 'ng' ? '틀린 적 있음' : '안 풂'})` : '';
         const b = h('button', { type: 'button', class: cls, 'aria-label': `${no}번 문제로 이동${label}`, onclick: () => goToQuestion(i) }, String(no));
         paletteCells.push(b);
         return b;
@@ -1801,7 +1803,7 @@
               { class: 'palette-legend' },
               h('span', null, h('i', { class: 'lg' }), '안 풂'),
               h('span', null, h('i', { class: 'lg lg-ok' }), '맞음'),
-              h('span', null, h('i', { class: 'lg lg-ng' }), '틀림'),
+              h('span', null, h('i', { class: 'lg lg-ng' }), '틀린 적 있음'),
               h('span', null, h('i', { class: 'lg lg-dot' }), '답함(채점 전)'),
             )
           : null,
