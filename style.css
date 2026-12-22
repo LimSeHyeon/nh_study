@@ -291,9 +291,22 @@ button:disabled { cursor: default; }
   background: var(--surface);
   font-variant-numeric: tabular-nums;
 }
-.cell.answered { background: var(--primary-weak); border-color: #bfd3fe; color: var(--primary); }
-.cell.cell-ok { background: var(--ok-weak); border-color: #a7e3bb; color: var(--ok); }
+.cell { position: relative; }
+.cell.cell-ok { background: var(--primary-weak); border-color: #bfd3fe; color: var(--primary); }
 .cell.cell-ng { background: var(--ng-weak); border-color: #f5c2c2; color: var(--ng); }
+/* 답했지만 아직 채점 전: 오른쪽 위 점 */
+.cell.answered { border-color: var(--text); font-weight: 700; }
+.cell.answered::after {
+  content: ''; position: absolute; top: 4px; right: 4px;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--text);
+}
+.palette-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: -4px 0 12px; font-size: 13px; color: var(--muted); }
+.palette-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.lg { display: inline-block; position: relative; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line); background: var(--surface); }
+.lg-ok { background: var(--primary-weak); border-color: #bfd3fe; }
+.lg-ng { background: var(--ng-weak); border-color: #f5c2c2; }
+.lg-dot { border-color: var(--text); }
+.lg-dot::after { content: ''; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--text); }
 .cell.current { outline: 2px solid var(--primary); outline-offset: 1px; font-weight: 800; }
 
 /* ---------- 결과 ---------- */

@@ -1747,18 +1747,28 @@
       h('button', { type: 'button', class: 'btn', disabled: isLast, onclick: () => goToQuestion(s.index + 1) }, '다음 ›'),
     );
 
+    const showRecord = s.mode === 'unit';
     const palette = h(
       'div',
       { class: 'palette' },
       s.questionIds.map((qid, i) => {
         const qq = state.qMap.get(qid);
         let cls = 'cell';
+        let status = ''; // 맞음/틀림/안 풂 (화면 읽기용)
         if (i === s.index) cls += ' current';
-        if (instant && s.checked[qid]) cls += isCorrectIn(s, qid) ? ' cell-ok' : ' cell-ng';
-        else if (isTimedOut(s, qid)) cls += ' cell-ng';
-        else if (isAnswered(qq, s.answers[qid])) cls += ' answered';
+        if (instant && s.checked[qid]) status = isCorrectIn(s, qid) ? 'ok' : 'ng';
+        else if (isTimedOut(s, qid)) status = 'ng';
+        else if (showRecord) {
+          // 단원별 풀기: 저장된 기록의 마지막 결과로 색을 칠한다 (흰색 안 풂 / 파랑 맞음 / 빨강 틀림)
+          const rec = state.records[qid];
+          if (rec) status = rec.lastResult ? 'ok' : 'ng';
+        }
+        if (status) cls += status === 'ok' ? ' cell-ok' : ' cell-ng';
+        // 이번 세션에서 답했지만 아직 채점 전이면 점으로 표시
+        if (!(instant && s.checked[qid]) && !isTimedOut(s, qid) && isAnswered(qq, s.answers[qid])) cls += ' answered';
         const no = i + 1;
-        const b = h('button', { type: 'button', class: cls, 'aria-label': `${no}번 문제로 이동`, onclick: () => goToQuestion(i) }, String(no));
+        const label = showRecord ? ` (${status === 'ok' ? '맞음' : status === 'ng' ? '틀림' : '안 풂'})` : '';
+        const b = h('button', { type: 'button', class: cls, 'aria-label': `${no}번 문제로 이동${label}`, onclick: () => goToQuestion(i) }, String(no));
         paletteCells.push(b);
         return b;
       }),
@@ -1785,6 +1795,16 @@
         { class: 'card palette-box', open: !instant },
         summaryEl,
         palette,
+        showRecord
+          ? h(
+              'div',
+              { class: 'palette-legend' },
+              h('span', null, h('i', { class: 'lg' }), '안 풂'),
+              h('span', null, h('i', { class: 'lg lg-ok' }), '맞음'),
+              h('span', null, h('i', { class: 'lg lg-ng' }), '틀림'),
+              h('span', null, h('i', { class: 'lg lg-dot' }), '답함(채점 전)'),
+            )
+          : null,
         h('button', { type: 'button', class: 'btn btn-block', onclick: confirmFinish }, '채점하고 끝내기'),
       ),
     );
