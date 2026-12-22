@@ -58,10 +58,12 @@
     result: null, // 마지막 결과
     resultFilter: 'all',
     unitGrading: 'instant',
-    wrongGrading: 'instant',
-    wrongExcluded: new Set(), // 오답 풀기에서 선택 해제한 단원 코드 (메모리에만 보관)
-    wrongExcludedQs: new Set(), // 오답 풀기에서 선택 해제한 문제 ID (메모리에만 보관)
-    wrongPickOpen: false, // '문제 번호로 고르기' 펼침 상태
+    // 오답 다시 풀기 / 안 푼 문제 풀기 화면의 선택 상태 (메모리에만 보관)
+    // excluded: 선택 해제한 단원 코드, excludedQs: 선택 해제한 문제 ID, open: '문제 번호로 고르기' 펼침
+    picks: {
+      wrong: { excluded: new Set(), excludedQs: new Set(), open: false, grading: 'instant' },
+      unsolved: { excluded: new Set(), excludedQs: new Set(), open: false, grading: 'instant' },
+    },
     favGrading: 'instant',
     favorites: {},
     retryGrading: 'instant',
@@ -753,6 +755,7 @@
     '/units': viewUnits,
     '/mock': viewMock,
     '/wrong': viewWrong,
+    '/unsolved': viewUnsolved,
     '/favorites': viewFavorites,
     '/quiz': viewQuiz,
     '/result': viewResult,
@@ -1013,6 +1016,7 @@
         { class: 'menu' },
         menu('📘', '단원별 풀기', '단원을 골라 순서대로 풀기', '#/units'),
         menu('📝', '모의고사', '조건을 정해 무작위로 출제', '#/mock'),
+        menu('📋', '안 푼 문제 풀기', `아직 풀지 않은 문제 ${st.total - st.solved}개`, '#/unsolved'),
         menu('🔁', '오답 다시 풀기', `한 번이라도 틀린 문제 ${st.wrong}개`, '#/wrong'),
         menu('⭐', '즐겨찾기 풀기', `별표한 문제 ${favoriteQuestions().length}개`, '#/favorites'),
         menu('💾', '기록 관리', '내보내기 · 가져오기 · 초기화', '#/data'),
@@ -1345,28 +1349,56 @@
     return h('div', { class: 'view' }, children);
   }
 
+  // 오답 다시 풀기 / 안 푼 문제 풀기: 같은 화면 구조(단원 칩 → 문제 번호로 고르기 → 채점 방식 → 시작)
+  const PICK_LISTS = {
+    wrong: {
+      title: '오답 다시 풀기',
+      filter: (q) => everWrong(q.id),
+      empty: ['아직 틀린 문제가 없습니다.', '문제를 풀다 틀리면 여기에 모입니다.'],
+      heading: (n) => `틀린 적이 있는 문제 ${n}개`,
+      hint: '한 번이라도 틀린 문제는 다시 맞혀도 이 목록에 남습니다.',
+      meta: (q) => {
+        const r = state.records[q.id];
+        return `${TYPE_LABEL[q.type]} · 틀린 횟수 ${r.wrongCount}회 · 최근 ${r.lastResult ? '정답' : '오답'}`;
+      },
+    },
+    unsolved: {
+      title: '안 푼 문제 풀기',
+      filter: (q) => !state.records[q.id],
+      empty: ['안 푼 문제가 없습니다. 🎉', '모든 문제를 한 번 이상 풀었습니다.'],
+      heading: (n) => `아직 풀지 않은 문제 ${n}개`,
+      hint: '채점된 문제는 이 목록에서 빠집니다. 미응답으로 채점된 문제도 푼 문제(오답)로 기록됩니다.',
+      meta: (q) => TYPE_LABEL[q.type],
+    },
+  };
+
   function viewWrong() {
-    const wrongQs = [...state.qMap.values()].filter((q) => everWrong(q.id));
-    const children = [topbar('오답 다시 풀기', () => go('#/'))];
+    return viewPickList('wrong');
+  }
+
+  function viewUnsolved() {
+    return viewPickList('unsolved');
+  }
+
+  function viewPickList(kind) {
+    const cfg = PICK_LISTS[kind];
+    const sel = state.picks[kind];
+    const wrongQs = [...state.qMap.values()].filter(cfg.filter);
+    const children = [topbar(cfg.title, () => go('#/'))];
 
     if (!wrongQs.length) {
       children.push(
-        h(
-          'section',
-          { class: 'card empty' },
-          h('p', null, '아직 틀린 문제가 없습니다.'),
-          h('p', { class: 'muted' }, '문제를 풀다 틀리면 여기에 모입니다.'),
-        ),
+        h('section', { class: 'card empty' }, h('p', null, cfg.empty[0]), h('p', { class: 'muted' }, cfg.empty[1])),
       );
       return h('div', { class: 'view' }, children);
     }
 
-    // 오답이 있는 단원만 고를 수 있게 보여준다. 기본은 전체 선택.
+    // 해당 문제가 있는 단원만 고를 수 있게 보여준다. 기본은 전체 선택.
     const unitsWithWrong = state.units
       .map((u) => ({ unit: u, count: wrongQs.filter((q) => q.unit === u.code).length }))
       .filter((x) => x.count > 0);
-    const excluded = state.wrongExcluded;
-    const excludedQs = state.wrongExcludedQs;
+    const excluded = sel.excluded;
+    const excludedQs = sel.excludedQs;
     const inUnits = wrongQs.filter((q) => !excluded.has(q.unit)); // 선택한 단원의 오답
     const selectedQs = inUnits.filter((q) => !excludedQs.has(q.id)); // 그중 체크된 문제
     const allSelected = unitsWithWrong.every((x) => !excluded.has(x.unit.code));
@@ -1407,7 +1439,6 @@
             { class: 'pick-list' },
             qs.map((q) => {
               const on = !excludedQs.has(q.id);
-              const r = state.records[q.id];
               return h(
                 'li',
                 null,
@@ -1428,7 +1459,7 @@
                     'span',
                     { class: 'pick-body' },
                     h('span', { class: 'pick-q' }, q.question),
-                    h('span', { class: 'pick-meta' }, `${TYPE_LABEL[q.type]} · 틀린 횟수 ${r.wrongCount}회 · 최근 ${r.lastResult ? '정답' : '오답'}`),
+                    h('span', { class: 'pick-meta' }, cfg.meta(q)),
                   ),
                 ),
               );
@@ -1439,13 +1470,13 @@
 
     children.push(
       section(
-        `틀린 적이 있는 문제 ${wrongQs.length}개`,
+        cfg.heading(wrongQs.length),
         h('p', { class: 'hint hint-top' }, '풀 단원을 고르세요.'),
         h(
           'div',
           { class: 'chips' },
           chip(`전체 (${wrongQs.length})`, allSelected, (v) => {
-            state.wrongExcluded = new Set(v ? [] : unitsWithWrong.map((x) => x.unit.code));
+            sel.excluded = new Set(v ? [] : unitsWithWrong.map((x) => x.unit.code));
             rerender();
           }),
           unitsWithWrong.map(({ unit, count }) =>
@@ -1456,16 +1487,16 @@
             }),
           ),
         ),
-        h('p', { class: 'hint' }, '한 번이라도 틀린 문제는 다시 맞혀도 이 목록에 남습니다.'),
+        h('p', { class: 'hint' }, cfg.hint),
       ),
       inUnits.length
         ? h(
             'details',
             {
               class: 'card pick-box',
-              open: state.wrongPickOpen,
+              open: sel.open,
               ontoggle: (e) => {
-                state.wrongPickOpen = e.target.open;
+                sel.open = e.target.open;
               },
             },
             h('summary', null, `문제 번호로 고르기 · ${inUnits.length}개 중 ${selectedQs.length}개 선택`),
@@ -1474,8 +1505,8 @@
         : null,
       section(
         '채점 방식',
-        gradingPicker('wrong-grading', state.wrongGrading, (v) => {
-          state.wrongGrading = v;
+        gradingPicker(`${kind}-grading`, sel.grading, (v) => {
+          sel.grading = v;
           rerender();
         }),
       ),
@@ -1488,9 +1519,9 @@
           onclick: () =>
             startSession(
               makeSession({
-                mode: 'wrong',
-                title: '오답 다시 풀기',
-                grading: state.wrongGrading,
+                mode: kind,
+                title: cfg.title,
+                grading: sel.grading,
                 ids: selectedQs.map((q) => q.id),
                 shuffleChoices: false,
               }),
