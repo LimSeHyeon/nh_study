@@ -27,6 +27,24 @@
     batch: '끝까지 푼 뒤 한 번에 채점합니다.',
   };
   const COUNT_OPTIONS = [10, 20, 30];
+  // 실전 모의고사: 단원별 문항 수와 유형별 문항 수를 동시에 맞춘다
+  const EXAM_PLAN = {
+    title: '실전 모의고사',
+    types: { mcq: 35, ox: 10, short: 10 },
+    units: [
+      ['u01', 10],
+      ['u02', 5],
+      ['u03', 6],
+      ['u04', 6],
+      ['u05', 6],
+      ['u06', 1],
+      ['u07', 5],
+      ['u08', 6],
+      ['u09', 5],
+      ['u10', 5],
+    ],
+  };
+  const EXAM_TOTAL = EXAM_PLAN.units.reduce((a, [, n]) => a + n, 0);
   const CIRCLED = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
 
   const state = {
@@ -557,6 +575,85 @@
     return [...state.qMap.values()].filter((q) => f.units.has(q.unit) && f.types.has(q.type));
   }
 
+  /** 우선 출제면 '안 푼 문제 + 틀린 적 있는 문제'를 앞에, 나머지를 뒤에(각각 무작위) 둔 순서 */
+  function priorityOrder(qs, priority) {
+    if (!priority) return shuffle(qs.slice());
+    const first = [];
+    const rest = [];
+    for (const q of qs) (!state.records[q.id] || everWrong(q.id) ? first : rest).push(q);
+    return [...shuffle(first), ...shuffle(rest)];
+  }
+
+  /**
+   * 실전 모의고사 출제: 단원별 문항 수(EXAM_PLAN.units)와 유형별 문항 수(EXAM_PLAN.types)를 함께 맞춘다.
+   * ① 단원마다 (우선순위 순서로) 할당량만큼 뽑아 유형 구성을 정하고
+   * ② 유형 합계가 목표와 다르면, 단원 안에서 유형을 바꾸는 교환(필요하면 여러 단원을 거치는 경로)으로 맞춘다.
+   * 단원 문제가 모자라거나 유형을 맞출 수 없으면 가능한 만큼 출제하고 notices로 알린다.
+   */
+  function planExam(priority) {
+    const notices = [];
+    const rows = [];
+    for (const [code, quota] of EXAM_PLAN.units) {
+      const unit = state.unitMap.get(code);
+      const qs = state.qByUnit.get(code) || [];
+      if (!unit || !qs.length) {
+        notices.push(`${unit ? unit.name : code} 단원 문제가 없어 ${quota}문항을 출제하지 못했습니다.`);
+        continue;
+      }
+      const ordered = priorityOrder(qs, priority);
+      const pools = {};
+      for (const t of TYPES) pools[t] = ordered.filter((q) => q.type === t);
+      const take = Math.min(quota, qs.length);
+      if (take < quota) notices.push(`${unit.name} 단원 문제가 ${qs.length}개뿐이라 ${take}문항만 출제합니다.`);
+      const x = {};
+      for (const t of TYPES) x[t] = 0;
+      for (const q of ordered.slice(0, take)) x[q.type] += 1;
+      rows.push({ unit, pools, x });
+    }
+
+    const sum = (t) => rows.reduce((a, r) => a + r.x[t], 0);
+    const target = EXAM_PLAN.types;
+    // 유형 a의 문제 하나를 같은 단원의 유형 c로 바꿀 수 있는 단원 찾기
+    const canMove = (r, a, c) => r.x[a] > 0 && r.x[c] < r.pools[c].length;
+    for (let guard = 0; guard < 500; guard++) {
+      const over = TYPES.filter((t) => sum(t) > target[t]);
+      const under = new Set(TYPES.filter((t) => sum(t) < target[t]));
+      if (!over.length || !under.size) break;
+      // 넘치는 유형에서 모자란 유형까지의 교환 경로를 BFS로 찾는다 (단원 순서는 무작위)
+      const order = shuffle(rows.slice());
+      const prev = new Map(over.map((t) => [t, null]));
+      const queue = over.slice();
+      let end = null;
+      while (queue.length && !end) {
+        const a = queue.shift();
+        for (const c of TYPES) {
+          if (prev.has(c)) continue;
+          const r = order.find((row) => canMove(row, a, c));
+          if (!r) continue;
+          prev.set(c, { from: a, row: r });
+          if (under.has(c)) {
+            end = c;
+            break;
+          }
+          queue.push(c);
+        }
+      }
+      if (!end) break;
+      for (let c = end; prev.get(c); c = prev.get(c).from) {
+        const { from, row } = prev.get(c);
+        row.x[from] -= 1;
+        row.x[c] += 1;
+      }
+    }
+    const off = TYPES.filter((t) => sum(t) !== target[t]);
+    if (off.length) {
+      notices.push(`유형별 문항 수를 정확히 맞추지 못했습니다 (${TYPES.map((t) => `${TYPE_LABEL[t]} ${sum(t)}`).join(' · ')}).`);
+    }
+    const ids = [];
+    for (const r of rows) for (const t of TYPES) ids.push(...r.pools[t].slice(0, r.x[t]).map((q) => q.id));
+    return { ids, notices };
+  }
+
   function buildMock(f) {
     const pool = mockPool(f);
     const n = Math.min(f.count, pool.length);
@@ -571,6 +668,14 @@
       picked = shuffle(pool.map((q) => q.id)).slice(0, n);
     }
     return makeSession({ mode: 'mock', title: '모의고사', grading: f.grading, ids: shuffle(picked), shuffleChoices: true });
+  }
+
+  function buildExam(f) {
+    const { ids, notices } = planExam(f.priority);
+    const session = ids.length
+      ? makeSession({ mode: 'mock', title: EXAM_PLAN.title, grading: f.grading, ids: shuffle(ids), shuffleChoices: true })
+      : null;
+    return { session, notices };
   }
 
   function finishSession() {
@@ -972,6 +1077,106 @@
   function viewMock() {
     const f = state.mockForm;
     const draft = loadDraft();
+    const exam = f.preset === 'exam';
+    const presetPicker = section(
+      '출제 방식',
+      segmented(
+        'mock-preset',
+        [
+          { value: 'custom', label: '자유 설정' },
+          { value: 'exam', label: `실전 ${EXAM_TOTAL}문항` },
+        ],
+        f.preset,
+        (v) => {
+          f.preset = v;
+          rerender();
+        },
+      ),
+      h('p', { class: 'hint' }, exam ? '실제 시험과 같은 단원별·유형별 문항 수로 무작위 출제합니다.' : '단원, 문항 수, 유형을 직접 고릅니다.'),
+    );
+    const priorityAndGrading = [
+      section(
+        '출제 옵션',
+        h(
+          'div',
+          { class: 'chips' },
+          chip('안 푼 문제와 틀린 문제 우선 출제', f.priority, (v) => {
+            f.priority = v;
+            rerender();
+          }),
+        ),
+        h(
+          'p',
+          { class: 'hint' },
+          exam
+            ? '단원별 문항 수 안에서, 아직 안 푼 문제와 한 번이라도 틀린 문제를 먼저 뽑습니다.'
+            : '아직 안 푼 문제와 한 번이라도 틀린 문제를 먼저 뽑고, 모자라면 나머지에서 채웁니다.',
+        ),
+      ),
+      section(
+        '채점 방식',
+        gradingPicker('mock-grading', f.grading, (v) => {
+          f.grading = v;
+          rerender();
+        }),
+      ),
+    ];
+
+    if (exam) {
+      const short = EXAM_PLAN.units.filter(([code, n]) => (state.qByUnit.get(code) || []).length < n);
+      return h(
+        'div',
+        { class: 'view' },
+        topbar('모의고사', () => go('#/')),
+        draft ? draftBanner(draft, rerender) : null,
+        presetPicker,
+        section(
+          `출제 구성 · 총 ${EXAM_TOTAL}문항`,
+          h(
+            'p',
+            { class: 'exam-types' },
+            TYPES.map((t) => `${TYPE_LABEL[t]} ${EXAM_PLAN.types[t]}`).join(' · '),
+          ),
+          h(
+            'ol',
+            { class: 'exam-plan' },
+            EXAM_PLAN.units.map(([code, n]) => {
+              const u = state.unitMap.get(code);
+              const have = (state.qByUnit.get(code) || []).length;
+              return h(
+                'li',
+                { class: have < n ? 'warn' : '' },
+                h('span', { class: 'exam-unit' }, u ? u.name : code),
+                h('span', { class: 'exam-count' }, `${n}문항`),
+              );
+            }),
+          ),
+        ),
+        ...priorityAndGrading,
+        short.length
+          ? h('p', { class: 'summary warn' }, '문제가 모자란 단원이 있어 일부만 출제됩니다.')
+          : h('p', { class: 'summary' }, `단원별·유형별 구성에 맞춰 ${EXAM_TOTAL}문항을 무작위로 출제합니다.`),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn btn-primary btn-block btn-lg',
+            onclick: () => {
+              if (loadDraft() && !confirm('풀던 모의고사가 삭제됩니다. 새로 시작할까요?')) return;
+              const { session, notices } = buildExam(f);
+              if (!session) {
+                toast('출제할 문제가 없습니다.');
+                return;
+              }
+              startSession(session);
+              if (notices.length) toast(notices.join('\n'));
+            },
+          },
+          `실전 모의고사 시작 (${EXAM_TOTAL}문항)`,
+        ),
+      );
+    }
+
     const pool = mockPool(f);
     const n = Math.min(f.count, pool.length);
     const allSelected = state.units.length > 0 && state.units.every((u) => f.units.has(u.code));
@@ -986,6 +1191,7 @@
       { class: 'view' },
       topbar('모의고사', () => go('#/')),
       draft ? draftBanner(draft, rerender) : null,
+      presetPicker,
       section(
         '단원',
         h(
@@ -1025,25 +1231,7 @@
           ),
         ),
       ),
-      section(
-        '출제 옵션',
-        h(
-          'div',
-          { class: 'chips' },
-          chip('안 푼 문제와 틀린 문제 우선 출제', f.priority, (v) => {
-            f.priority = v;
-            rerender();
-          }),
-        ),
-        h('p', { class: 'hint' }, '아직 안 푼 문제와 한 번이라도 틀린 문제를 먼저 뽑고, 모자라면 나머지에서 채웁니다.'),
-      ),
-      section(
-        '채점 방식',
-        gradingPicker('mock-grading', f.grading, (v) => {
-          f.grading = v;
-          rerender();
-        }),
-      ),
+      ...priorityAndGrading,
       h('p', { class: `summary${pool.length < f.count ? ' warn' : ''}` }, summary),
       h(
         'button',
@@ -1823,6 +2011,7 @@
       types: new Set(TYPES),
       priority: true,
       grading: 'batch',
+      preset: 'custom', // 'custom' | 'exam'(실전 55문항)
     };
     window.addEventListener('hashchange', () => {
       render();

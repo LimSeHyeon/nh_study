@@ -448,3 +448,21 @@ button:disabled { cursor: default; }
 .timer-text { min-width: 4.2em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--primary); }
 .timer.warn .timer-fill { background: var(--ng); }
 .timer.warn .timer-text { color: var(--ng); }
+
+/* 실전 모의고사 구성 */
+.exam-types { margin: 0 0 8px; font-weight: 700; color: var(--primary); }
+.exam-plan { list-style: none; margin: 0; padding: 0; counter-reset: exam; }
+.exam-plan li {
+  counter-increment: exam;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 2px;
+  border-top: 1px solid var(--line);
+}
+.exam-plan li:first-child { border-top: 0; }
+.exam-plan li::before { content: counter(exam); min-width: 1.4em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.exam-unit { flex: 1; min-width: 0; }
+.exam-count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.exam-plan li.warn .exam-count { color: var(--warn); }
+.toast { white-space: pre-line; }
