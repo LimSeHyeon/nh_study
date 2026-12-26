@@ -11,10 +11,13 @@
   // 상수
   // ---------------------------------------------------------------------------
   const RECORDS_KEY = 'quizapp.records.v1'; // { questionId: { wrongCount, lastResult, lastAnsweredAt } }
-  const DRAFT_KEY = 'quizapp.mockDraft.v1'; // 모의고사 임시저장 (문제 본문은 저장하지 않음)
+  // 모의고사 임시저장 (문제 본문은 저장하지 않음). 시험(트랙)마다 따로: 공통교육은 예전 키 그대로, 나머지는 뒤에 .트랙코드
+  const DRAFT_KEY_BASE = 'quizapp.mockDraft.v1';
+  const draftKeyFor = (track) => (track === 'common' ? DRAFT_KEY_BASE : `${DRAFT_KEY_BASE}.${track}`);
+  const draftKey = () => draftKeyFor(state.track);
   const FAVORITES_KEY = 'quizapp.favorites.v1'; // 즐겨찾기 { questionId: addedAt }
   const UNIT_PROGRESS_KEY = 'quizapp.unitProgress.v1'; // 단원별 풀기 이어서 풀 위치 { unitCode: { questionId, updatedAt } }
-  const SETTINGS_KEY = 'quizapp.settings.v1'; // 설정 { timerOn, timerSeconds }
+  const SETTINGS_KEY = 'quizapp.settings.v1'; // 설정 { timerOn, timerSeconds, track }
   const TIMER_OPTIONS = [10, 15, 20]; // 문제별 제한 시간(초)
   const TYPES = ['mcq', 'ox', 'short'];
   const TYPE_LABEL = { mcq: '객관식', ox: 'OX', short: '단답형' };
@@ -27,8 +30,17 @@
     batch: '끝까지 푼 뒤 한 번에 채점합니다.',
   };
   const COUNT_OPTIONS = [10, 20, 30];
-  // 실전 모의고사: 단원별 문항 수와 유형별 문항 수를 동시에 맞춘다
-  const EXAM_PLAN = {
+  // 시험(트랙): 첫 화면에서 고른다. 단원은 units.json의 track 값으로 나뉜다. 단원이 없는 트랙은 '준비 중'.
+  const TRACKS = [
+    { code: 'common', name: '공통교육', icon: '📚' },
+    { code: 'hq', name: '중앙회', icon: '🏛', group: '계열사별 교육' },
+    { code: 'bank', name: '은행', icon: '🏦', group: '계열사별 교육' },
+    { code: 'ins', name: '손해보험', icon: '🛡', group: '계열사별 교육' },
+  ];
+  const trackInfo = (code) => TRACKS.find((t) => t.code === code);
+  // 실전 모의고사(트랙별): 단원별 문항 수와 유형별 문항 수를 동시에 맞춘다. 구성이 없는 트랙은 자유 설정만.
+  const EXAM_PLANS = {};
+  EXAM_PLANS.common = {
     title: '실전 모의고사',
     types: { mcq: 35, ox: 10, short: 10 },
     units: [
@@ -44,11 +56,15 @@
       ['u10', 5],
     ],
   };
-  const EXAM_TOTAL = EXAM_PLAN.units.reduce((a, [, n]) => a + n, 0);
+  let examPlan = null; // 지금 고른 트랙의 실전 구성 (applyTrack에서 정함)
+  let examTotal = 0;
   const CIRCLED = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
 
   const state = {
-    units: [], // [{ code, name, file }]
+    // 전체 데이터(모든 트랙). 아래 units/unitMap/qMap/qByUnit은 고른 트랙의 것만 담는다(applyTrack).
+    all: { units: [], unitMap: new Map(), qMap: new Map(), qByUnit: new Map() },
+    track: null, // 지금 고른 트랙 코드
+    units: [], // [{ code, name, file, track }]
     unitMap: new Map(), // code -> unit
     qMap: new Map(), // id -> question (+ unit)
     qByUnit: new Map(), // code -> [question]
@@ -68,7 +84,7 @@
     favorites: {},
     retryGrading: 'instant',
     mockForm: null,
-    settings: { timerOn: false, timerSeconds: 15 },
+    settings: { timerOn: false, timerSeconds: 15, track: null },
   };
 
   // ---- 설정 (타이머) ----
@@ -78,6 +94,7 @@
     return {
       timerOn: o.timerOn === true,
       timerSeconds: TIMER_OPTIONS.includes(o.timerSeconds) ? o.timerSeconds : 15,
+      track: trackInfo(o.track) ? o.track : null,
     };
   }
 
@@ -282,6 +299,7 @@
   }
 
   async function loadData() {
+    const A = state.all;
     const units = await fetchJSON('data/units.json');
     if (!Array.isArray(units)) throw new Error('data/units.json 형식이 올바르지 않습니다.');
 
@@ -290,35 +308,80 @@
         state.loadErrors.push('units.json에 형식이 잘못된 항목이 있어 건너뛰었습니다.');
         continue;
       }
-      if (state.unitMap.has(u.code)) {
+      if (A.unitMap.has(u.code)) {
         state.loadErrors.push(`단원 코드 ${u.code}가 중복되어 뒤의 항목을 건너뛰었습니다.`);
         continue;
       }
-      const unit = { code: u.code, name: u.name, file: u.file };
-      state.units.push(unit);
-      state.unitMap.set(u.code, unit);
-      state.qByUnit.set(u.code, []);
+      const track = u.track === undefined ? 'common' : u.track;
+      if (!trackInfo(track)) {
+        state.loadErrors.push(`단원 ${u.code}의 track 값(${track})을 알 수 없어 건너뛰었습니다.`);
+        continue;
+      }
+      const unit = { code: u.code, name: u.name, file: u.file, track };
+      A.units.push(unit);
+      A.unitMap.set(u.code, unit);
+      A.qByUnit.set(u.code, []);
     }
 
-    const results = await Promise.allSettled(state.units.map((u) => fetchJSON(`data/${encodeURI(u.file)}`)));
+    const results = await Promise.allSettled(A.units.map((u) => fetchJSON(`data/${encodeURI(u.file)}`)));
     results.forEach((res, i) => {
-      const unit = state.units[i];
+      const unit = A.units[i];
       if (res.status === 'rejected' || !isObj(res.value) || !Array.isArray(res.value.questions)) {
         state.loadErrors.push(`'${unit.name}' 문제 파일(${unit.file})을 불러오지 못했습니다.`);
         return;
       }
       let skipped = 0;
       for (const q of res.value.questions) {
-        if (!isValidQuestion(q) || state.qMap.has(q.id)) {
+        if (!isValidQuestion(q) || A.qMap.has(q.id)) {
           skipped++;
           continue;
         }
         const question = { ...q, explanation: typeof q.explanation === 'string' ? q.explanation : '', unit: unit.code };
-        state.qMap.set(q.id, question);
-        state.qByUnit.get(unit.code).push(question);
+        A.qMap.set(q.id, question);
+        A.qByUnit.get(unit.code).push(question);
       }
       if (skipped) state.loadErrors.push(`'${unit.name}'에서 형식이 잘못되었거나 중복된 문제 ${skipped}개를 건너뛰었습니다.`);
     });
+  }
+
+  /** 트랙별 문제 수 */
+  const trackQuestionCount = (code) =>
+    state.all.units.filter((u) => u.track === code).reduce((n, u) => n + (state.all.qByUnit.get(u.code) || []).length, 0);
+
+  /** 고른 트랙의 단원·문제만 state에 담는다. 다른 화면들은 이 범위만 본다. */
+  function applyTrack(code) {
+    const A = state.all;
+    state.track = code;
+    state.units = A.units.filter((u) => u.track === code);
+    state.unitMap = new Map(state.units.map((u) => [u.code, u]));
+    state.qByUnit = new Map(state.units.map((u) => [u.code, A.qByUnit.get(u.code) || []]));
+    state.qMap = new Map();
+    for (const qs of state.qByUnit.values()) for (const q of qs) state.qMap.set(q.id, q);
+    examPlan = EXAM_PLANS[code] || null;
+    examTotal = examPlan ? examPlan.units.reduce((a, [, n]) => a + n, 0) : 0;
+    // 트랙이 바뀌면 화면 선택 상태·진행 중 풀이·결과는 비운다(기록·즐겨찾기는 전체 공통으로 그대로)
+    state.session = null;
+    state.result = null;
+    for (const k of Object.keys(state.picks)) state.picks[k] = { excluded: new Set(), excludedQs: new Set(), open: false, grading: 'instant' };
+    state.mockForm = {
+      units: new Set(state.units.map((u) => u.code)),
+      count: COUNT_OPTIONS[0],
+      types: new Set(TYPES),
+      priority: true,
+      grading: 'batch',
+      preset: 'custom', // 'custom' | 'exam'(실전)
+    };
+  }
+
+  function selectTrack(code) {
+    if (code === state.track) {
+      go('#/');
+      return;
+    }
+    applyTrack(code);
+    state.settings.track = code;
+    saveSettings();
+    go('#/');
   }
 
   const unitName = (code) => state.unitMap.get(code)?.name ?? code;
@@ -476,7 +539,7 @@
   }
 
   function loadDraft() {
-    const raw = readJSON(DRAFT_KEY);
+    const raw = readJSON(draftKey());
     if (raw == null) return null;
     const s = sanitizeSession(raw);
     if (!s) clearDraft();
@@ -485,7 +548,7 @@
 
   function clearDraft() {
     try {
-      localStorage.removeItem(DRAFT_KEY);
+      localStorage.removeItem(draftKey());
     } catch {
       /* 무시 */
     }
@@ -494,7 +557,7 @@
   function persist() {
     const s = state.session;
     if (!s) return;
-    if (s.mode === 'mock') writeJSON(DRAFT_KEY, s);
+    if (s.mode === 'mock') writeJSON(draftKey(), s);
     else if (s.mode === 'unit') saveUnitPosition();
   }
 
@@ -587,7 +650,7 @@
   }
 
   /**
-   * 실전 모의고사 출제: 단원별 문항 수(EXAM_PLAN.units)와 유형별 문항 수(EXAM_PLAN.types)를 함께 맞춘다.
+   * 실전 모의고사 출제: 단원별 문항 수(examPlan.units)와 유형별 문항 수(examPlan.types)를 함께 맞춘다.
    * ① 단원마다 (우선순위 순서로) 할당량만큼 뽑아 유형 구성을 정하고
    * ② 유형 합계가 목표와 다르면, 단원 안에서 유형을 바꾸는 교환(필요하면 여러 단원을 거치는 경로)으로 맞춘다.
    * 단원 문제가 모자라거나 유형을 맞출 수 없으면 가능한 만큼 출제하고 notices로 알린다.
@@ -595,7 +658,7 @@
   function planExam(priority) {
     const notices = [];
     const rows = [];
-    for (const [code, quota] of EXAM_PLAN.units) {
+    for (const [code, quota] of examPlan.units) {
       const unit = state.unitMap.get(code);
       const qs = state.qByUnit.get(code) || [];
       if (!unit || !qs.length) {
@@ -614,7 +677,7 @@
     }
 
     const sum = (t) => rows.reduce((a, r) => a + r.x[t], 0);
-    const target = EXAM_PLAN.types;
+    const target = examPlan.types;
     // 유형 a의 문제 하나를 같은 단원의 유형 c로 바꿀 수 있는 단원 찾기
     const canMove = (r, a, c) => r.x[a] > 0 && r.x[c] < r.pools[c].length;
     for (let guard = 0; guard < 500; guard++) {
@@ -675,7 +738,7 @@
   function buildExam(f) {
     const { ids, notices } = planExam(f.priority);
     const session = ids.length
-      ? makeSession({ mode: 'mock', title: EXAM_PLAN.title, grading: f.grading, ids: shuffle(ids), shuffleChoices: true })
+      ? makeSession({ mode: 'mock', title: examPlan.title, grading: f.grading, ids: shuffle(ids), shuffleChoices: true })
       : null;
     return { session, notices };
   }
@@ -752,6 +815,7 @@
   // ---------------------------------------------------------------------------
   const ROUTES = {
     '/': viewHome,
+    '/select': viewSelect,
     '/units': viewUnits,
     '/mock': viewMock,
     '/wrong': viewWrong,
@@ -774,7 +838,8 @@
   function render() {
     stopTimer();
     const route = location.hash.replace(/^#/, '') || '/';
-    const view = (ROUTES[route] || viewHome)();
+    // 시험을 아직 고르지 않았으면 어느 화면이든 시험 선택 화면
+    const view = (state.track ? ROUTES[route] || viewHome : viewSelect)();
     if (view) app.replaceChildren(view);
   }
 
@@ -788,12 +853,14 @@
   // ---------------------------------------------------------------------------
   // 공통 컴포넌트
   // ---------------------------------------------------------------------------
-  function topbar(title, onBack) {
+  function topbar(title, onBack, showTrack = true) {
+    const t = showTrack && trackInfo(state.track);
     return h(
       'header',
       { class: 'topbar' },
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': '뒤로', onclick: onBack }, '‹'),
       h('h1', { class: 'topbar-title' }, title),
+      t ? h('span', { class: 'track-pill' }, t.name) : null,
     );
   }
 
@@ -999,13 +1066,25 @@
     return h(
       'div',
       { class: 'view' },
-      h('header', { class: 'hero' }, h('h1', null, '범농협 교육과정 문제 풀이'), h('p', { class: 'muted' }, '단원별 연습 · 모의고사 · 오답 복습')),
+      h(
+        'header',
+        { class: 'hero' },
+        h(
+          'button',
+          { type: 'button', class: 'track-switch', 'aria-label': `시험 바꾸기 (지금: ${trackInfo(state.track).name})`, onclick: () => go('#/select') },
+          h('span', { 'aria-hidden': 'true' }, trackInfo(state.track).icon),
+          trackInfo(state.track).name,
+          h('span', { class: 'track-change' }, '변경 ›'),
+        ),
+        h('h1', null, '범농협 교육과정 문제 풀이'),
+        h('p', { class: 'muted' }, '단원별 연습 · 모의고사 · 오답 복습'),
+      ),
       loadErrorNotice(),
       draft ? draftBanner(draft, () => go('#/mock')) : null,
       h(
         'section',
         { class: 'card stats' },
-        stat('전체 문제', st.total),
+        stat(`${trackInfo(state.track).name} 문제`, st.total),
         stat('푼 문제', st.solved),
         stat('정답률', fmtRate(st.rate)),
         stat('오답 문제', st.wrong),
@@ -1015,12 +1094,65 @@
         'nav',
         { class: 'menu' },
         menu('📘', '단원별 풀기', '단원을 골라 순서대로 풀기', '#/units'),
-        menu('📝', '모의고사', '조건을 정해 무작위로 출제', '#/mock'),
+        menu('📝', '모의고사', examPlan ? `실전 ${examTotal}문항 · 자유 설정` : '조건을 정해 무작위로 출제', '#/mock'),
         menu('📋', '안 푼 문제 풀기', `아직 풀지 않은 문제 ${st.total - st.solved}개`, '#/unsolved'),
         menu('🔁', '오답 다시 풀기', `한 번이라도 틀린 문제 ${st.wrong}개`, '#/wrong'),
         menu('⭐', '즐겨찾기 풀기', `별표한 문제 ${favoriteQuestions().length}개`, '#/favorites'),
         menu('💾', '기록 관리', '내보내기 · 가져오기 · 초기화', '#/data'),
       ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 화면: 시험 선택 (첫 진입, 홈의 '변경')
+  // ---------------------------------------------------------------------------
+  function viewSelect() {
+    const card = (t) => {
+      const units = state.all.units.filter((u) => u.track === t.code);
+      const total = trackQuestionCount(t.code);
+      const ready = total > 0;
+      const current = t.code === state.track;
+      let solved = 0;
+      for (const u of units) for (const q of state.all.qByUnit.get(u.code) || []) if (state.records[q.id]) solved++;
+      return h(
+        'button',
+        {
+          type: 'button',
+          class: `card track-card${ready ? '' : ' off'}${current ? ' current' : ''}`,
+          'aria-disabled': ready ? null : 'true',
+          onclick: () => (ready ? selectTrack(t.code) : toast(`${t.name} 문제는 아직 준비 중입니다.`)),
+        },
+        h('span', { class: 'track-icon', 'aria-hidden': 'true' }, t.icon),
+        h(
+          'span',
+          { class: 'menu-body' },
+          h('span', { class: 'menu-title' }, t.name),
+          h('span', { class: 'menu-desc' }, ready ? `${units.length}개 단원 · 문제 ${total} · 푼 문제 ${solved}` : '문제 준비 중'),
+        ),
+        ready
+          ? current
+            ? h('span', { class: 'track-badge on' }, '선택됨')
+            : h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')
+          : h('span', { class: 'track-badge' }, '준비 중'),
+      );
+    };
+    const list = [];
+    let group = null;
+    for (const t of TRACKS) {
+      if (t.group && t.group !== group) list.push(h('p', { class: 'track-group' }, t.group));
+      group = t.group || null;
+      list.push(card(t));
+    }
+    return h(
+      'div',
+      { class: 'view' },
+      state.track
+        ? topbar('시험 선택', () => go('#/'), false)
+        : h('header', { class: 'hero' }, h('h1', null, '범농협 교육과정 문제 풀이'), h('p', { class: 'muted' }, '어떤 시험을 준비하나요?')),
+      state.track ? h('p', { class: 'hint hint-top' }, '어떤 시험을 준비하나요?') : null,
+      loadErrorNotice(),
+      h('div', { class: 'track-list' }, list),
+      h('p', { class: 'hint center' }, '선택은 이 기기에 저장되어 다음부터는 바로 홈으로 들어갑니다. 홈 맨 위에서 언제든 바꿀 수 있어요.'),
     );
   }
 
@@ -1081,14 +1213,14 @@
   function viewMock() {
     const f = state.mockForm;
     const draft = loadDraft();
-    const exam = f.preset === 'exam';
-    const presetPicker = section(
+    const exam = f.preset === 'exam' && examPlan !== null;
+    const presetPicker = !examPlan ? null : section(
       '출제 방식',
       segmented(
         'mock-preset',
         [
           { value: 'custom', label: '자유 설정' },
-          { value: 'exam', label: `실전 ${EXAM_TOTAL}문항` },
+          { value: 'exam', label: `실전 ${examTotal}문항` },
         ],
         f.preset,
         (v) => {
@@ -1127,7 +1259,7 @@
     ];
 
     if (exam) {
-      const short = EXAM_PLAN.units.filter(([code, n]) => (state.qByUnit.get(code) || []).length < n);
+      const short = examPlan.units.filter(([code, n]) => (state.qByUnit.get(code) || []).length < n);
       return h(
         'div',
         { class: 'view' },
@@ -1135,16 +1267,16 @@
         draft ? draftBanner(draft, rerender) : null,
         presetPicker,
         section(
-          `출제 구성 · 총 ${EXAM_TOTAL}문항`,
+          `출제 구성 · 총 ${examTotal}문항`,
           h(
             'p',
             { class: 'exam-types' },
-            TYPES.map((t) => `${TYPE_LABEL[t]} ${EXAM_PLAN.types[t]}`).join(' · '),
+            TYPES.map((t) => `${TYPE_LABEL[t]} ${examPlan.types[t]}`).join(' · '),
           ),
           h(
             'ol',
             { class: 'exam-plan' },
-            EXAM_PLAN.units.map(([code, n]) => {
+            examPlan.units.map(([code, n]) => {
               const u = state.unitMap.get(code);
               const have = (state.qByUnit.get(code) || []).length;
               return h(
@@ -1159,7 +1291,7 @@
         ...priorityAndGrading,
         short.length
           ? h('p', { class: 'summary warn' }, '문제가 모자란 단원이 있어 일부만 출제됩니다.')
-          : h('p', { class: 'summary' }, `단원별·유형별 구성에 맞춰 ${EXAM_TOTAL}문항을 무작위로 출제합니다.`),
+          : h('p', { class: 'summary' }, `단원별·유형별 구성에 맞춰 ${examTotal}문항을 무작위로 출제합니다.`),
         h(
           'button',
           {
@@ -1176,7 +1308,7 @@
               if (notices.length) toast(notices.join('\n'));
             },
           },
-          `실전 모의고사 시작 (${EXAM_TOTAL}문항)`,
+          `실전 모의고사 시작 (${examTotal}문항)`,
         ),
       );
     }
@@ -1621,7 +1753,7 @@
           shownSec = sec;
           text.textContent = `⏱ ${sec}초`;
           timerEl.classList.toggle('warn', sec <= 5);
-          if (s.mode === 'mock') writeJSON(DRAFT_KEY, s); // 남은 시간도 임시저장
+          if (s.mode === 'mock') writeJSON(draftKey(), s); // 남은 시간도 임시저장
         }
         if (left <= 0 && !initial) {
           stopTimer();
@@ -1971,7 +2103,7 @@
 
   function viewData() {
     const ids = Object.keys(state.records);
-    const matched = ids.filter((id) => state.qMap.has(id)).length;
+    const matched = ids.filter((id) => state.all.qMap.has(id)).length;
     const fileInput = h('input', {
       type: 'file',
       accept: 'application/json,.json',
@@ -1989,7 +2121,7 @@
       section(
         '저장된 기록',
         h('p', null, `문제 ${ids.length}개의 기록 (현재 문제와 일치 ${matched}개)`),
-        h('p', { class: 'hint' }, '기록은 이 브라우저에만 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 내보내 두세요.'),
+        h('p', { class: 'hint' }, '기록은 모든 시험(공통교육·계열사)을 통틀어 이 브라우저에만 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 내보내 두세요.'),
       ),
       section(
         '내보내기',
@@ -2004,7 +2136,7 @@
       ),
       section(
         '초기화',
-        h('p', { class: 'hint' }, '모든 풀이 기록, 모의고사 임시저장, 단원별 이어서 풀기 위치를 지웁니다. 즐겨찾기는 지우지 않습니다. 되돌릴 수 없습니다.'),
+        h('p', { class: 'hint' }, '모든 시험(공통교육·계열사)의 풀이 기록, 모의고사 임시저장, 단원별 이어서 풀기 위치를 지웁니다. 즐겨찾기는 지우지 않습니다. 되돌릴 수 없습니다.'),
         h(
           'button',
           {
@@ -2014,8 +2146,8 @@
               if (!confirm('모든 학습 기록을 삭제할까요? 되돌릴 수 없습니다.')) return;
               state.records = {};
               saveRecords();
-              clearDraft();
               try {
+                for (const t of TRACKS) localStorage.removeItem(draftKeyFor(t.code));
                 localStorage.removeItem(UNIT_PROGRESS_KEY);
               } catch {
                 /* 무시 */
@@ -2058,14 +2190,8 @@
     state.records = loadRecords();
     state.favorites = loadFavorites();
     state.settings = loadSettings();
-    state.mockForm = {
-      units: new Set(state.units.map((u) => u.code)),
-      count: COUNT_OPTIONS[0],
-      types: new Set(TYPES),
-      priority: true,
-      grading: 'batch',
-      preset: 'custom', // 'custom' | 'exam'(실전 55문항)
-    };
+    // 저장된 시험이 있고 문제가 있으면 바로 그 시험으로, 아니면 시험 선택 화면
+    if (state.settings.track && trackQuestionCount(state.settings.track) > 0) applyTrack(state.settings.track);
     window.addEventListener('hashchange', () => {
       render();
       window.scrollTo(0, 0);
@@ -2074,7 +2200,7 @@
     window.addEventListener('storage', (e) => {
       if (e.key === RECORDS_KEY) state.records = loadRecords();
       if (e.key === FAVORITES_KEY) state.favorites = loadFavorites();
-      if (e.key === SETTINGS_KEY) state.settings = loadSettings();
+      if (e.key === SETTINGS_KEY) state.settings = { ...loadSettings(), track: state.settings.track };
     });
     render();
   }

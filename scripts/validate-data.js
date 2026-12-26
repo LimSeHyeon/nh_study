@@ -6,7 +6,7 @@
  * 실행: node scripts/validate-data.js
  *
  * 검사 항목
- * - units.json 형식, 단원 코드/파일 중복, 목록에 있는데 파일이 없는 경우
+ * - units.json 형식, 단원 코드/파일 중복, 목록에 있는데 파일이 없는 경우, track 값(common/hq/bank/ins)
  * - 단원 파일의 unit 값과 units.json 코드 일치
  * - 필수 필드 누락 (id, type, question, answer, explanation, 객관식 choices)
  * - ID 형식(단원코드-3자리 번호), ID 앞부분과 단원 일치, 전체 단원에 걸친 ID 중복
@@ -22,6 +22,8 @@ const path = require('path');
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const UNITS_FILE = 'units.json';
 const TYPES = ['mcq', 'ox', 'short'];
+// 시험(트랙) 코드 — app.js의 TRACKS와 같아야 한다
+const TRACKS = ['common', 'hq', 'bank', 'ins'];
 
 const errors = [];
 const warnings = [];
@@ -142,6 +144,7 @@ function main() {
         }
         if (!ok) return;
         if (!/^[a-z0-9]+$/.test(u.code)) err(where, `code는 영문 소문자/숫자만 씁니다 (현재: ${u.code})`);
+        if (!TRACKS.includes(u.track)) err(where, `track은 ${TRACKS.join('/')} 중 하나여야 합니다 (현재: ${JSON.stringify(u.track)})`);
         if (codes.has(u.code)) err(where, `단원 코드 중복: ${u.code}`);
         codes.add(u.code);
         if (referencedFiles.has(u.file)) err(where, `파일 중복: ${u.file}`);

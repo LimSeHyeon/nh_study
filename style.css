@@ -479,3 +479,21 @@ button:disabled { cursor: default; }
 .exam-count { font-weight: 700; font-variant-numeric: tabular-nums; }
 .exam-plan li.warn .exam-count { color: var(--warn); }
 .toast { white-space: pre-line; }
+
+/* ---------- 시험(트랙) 선택 ---------- */
+.track-list { display: flex; flex-direction: column; gap: 10px; }
+.track-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px; text-align: left; }
+.track-card.off { opacity: .55; }
+.track-card.current { border-color: #bfd3fe; }
+.track-icon { font-size: 1.8rem; }
+.track-group { margin: 10px 2px 0; font-size: .85rem; font-weight: 700; color: var(--muted); }
+.track-badge { font-size: .75rem; font-weight: 700; color: var(--muted); background: #eef0f3; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+.track-badge.on { color: var(--primary); background: var(--primary-weak); }
+.hint.center { text-align: center; margin-top: 16px; }
+.track-switch {
+  display: inline-flex; align-items: center; gap: 6px; margin-bottom: 10px; padding: 6px 12px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  font: inherit; font-size: .9rem; font-weight: 700; color: var(--text); cursor: pointer;
+}
+.track-change { color: var(--primary); font-weight: 600; font-size: .82rem; }
+.track-pill { margin-left: auto; font-size: .75rem; font-weight: 700; color: var(--primary); background: var(--primary-weak); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }

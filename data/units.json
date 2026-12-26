@@ -1,12 +1,12 @@
 [
-  { "code": "u01", "name": "농협 정체성을 깨워라", "file": "unit-01.json" },
-  { "code": "u02", "name": "농협의 조직과 사업의 이해", "file": "unit-02.json" },
-  { "code": "u03", "name": "역사의 수레바퀴", "file": "unit-03.json" },
-  { "code": "u04", "name": "농업의 이해", "file": "unit-04.json" },
-  { "code": "u05", "name": "농협의 수익", "file": "unit-05.json" },
-  { "code": "u06", "name": "셀프리더십 역할이해", "file": "unit-06.json" },
-  { "code": "u07", "name": "M1 맥락 이해력", "file": "unit-07.json" },
-  { "code": "u08", "name": "M2 창의적 문제해결", "file": "unit-08.json" },
-  { "code": "u09", "name": "M3 체계적 업무계획", "file": "unit-09.json" },
-  { "code": "u10", "name": "M4 한마음 소통", "file": "unit-10.json" }
+  { "code": "u01", "name": "농협 정체성을 깨워라", "file": "unit-01.json", "track": "common" },
+  { "code": "u02", "name": "농협의 조직과 사업의 이해", "file": "unit-02.json", "track": "common" },
+  { "code": "u03", "name": "역사의 수레바퀴", "file": "unit-03.json", "track": "common" },
+  { "code": "u04", "name": "농업의 이해", "file": "unit-04.json", "track": "common" },
+  { "code": "u05", "name": "농협의 수익", "file": "unit-05.json", "track": "common" },
+  { "code": "u06", "name": "셀프리더십 역할이해", "file": "unit-06.json", "track": "common" },
+  { "code": "u07", "name": "M1 맥락 이해력", "file": "unit-07.json", "track": "common" },
+  { "code": "u08", "name": "M2 창의적 문제해결", "file": "unit-08.json", "track": "common" },
+  { "code": "u09", "name": "M3 체계적 업무계획", "file": "unit-09.json", "track": "common" },
+  { "code": "u10", "name": "M4 한마음 소통", "file": "unit-10.json", "track": "common" }
 ]
