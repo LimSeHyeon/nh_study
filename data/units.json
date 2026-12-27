@@ -8,5 +8,6 @@
   { "code": "u07", "name": "M1 맥락 이해력", "file": "unit-07.json", "track": "common" },
   { "code": "u08", "name": "M2 창의적 문제해결", "file": "unit-08.json", "track": "common" },
   { "code": "u09", "name": "M3 체계적 업무계획", "file": "unit-09.json", "track": "common" },
-  { "code": "u10", "name": "M4 한마음 소통", "file": "unit-10.json", "track": "common" }
+  { "code": "u10", "name": "M4 한마음 소통", "file": "unit-10.json", "track": "common" },
+  { "code": "b01", "name": "임직원 행동지침과 금융사고 예방 가이드", "file": "unit-b01.json", "track": "bank" }
 ]
