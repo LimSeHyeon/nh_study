@@ -10,5 +10,6 @@
   { "code": "u09", "name": "M3 체계적 업무계획", "file": "unit-09.json", "track": "common" },
   { "code": "u10", "name": "M4 한마음 소통", "file": "unit-10.json", "track": "common" },
   { "code": "b01", "name": "임직원 행동지침과 금융사고 예방 가이드", "file": "unit-b01.json", "track": "bank" },
-  { "code": "b02", "name": "퇴직연금 기초와 IRP", "file": "unit-b02.json", "track": "bank" }
+  { "code": "b02", "name": "퇴직연금 기초와 IRP", "file": "unit-b02.json", "track": "bank" },
+  { "code": "b03", "name": "은행업무와 수신업무의 기초", "file": "unit-b03.json", "track": "bank" }
 ]
