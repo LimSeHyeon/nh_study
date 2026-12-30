@@ -17,7 +17,7 @@
   const draftKey = () => draftKeyFor(state.track);
   const FAVORITES_KEY = 'quizapp.favorites.v1'; // 즐겨찾기 { questionId: addedAt }
   const UNIT_PROGRESS_KEY = 'quizapp.unitProgress.v1'; // 단원별 풀기 이어서 풀 위치 { unitCode: { questionId, updatedAt } }
-  const SETTINGS_KEY = 'quizapp.settings.v1'; // 설정 { timerOn, timerSeconds, track }
+  const SETTINGS_KEY = 'quizapp.settings.v1'; // 설정 { timerOn, timerSeconds, track, trackB }
   const TIMER_OPTIONS = [10, 15, 20]; // 문제별 제한 시간(초)
   const TYPES = ['mcq', 'ox', 'short'];
   const TYPE_LABEL = { mcq: '객관식', ox: 'OX', short: '단답형' };
@@ -38,6 +38,17 @@
     { code: 'ins', name: '손해보험', icon: '🛡', group: '계열사별 교육' },
   ];
   const trackInfo = (code) => TRACKS.find((t) => t.code === code);
+  // 링크(사이트)별로 보여줄 시험: 기존 주소는 공통교육·중앙회, /b 주소는 공통교육·은행·손해보험.
+  // /b는 vercel.json rewrite로 같은 index.html을 연다. 로컬 정적 서버에서는 ?site=b로 확인.
+  const SITES = {
+    main: ['common', 'hq'],
+    b: ['common', 'bank', 'ins'],
+  };
+  const SITE = /^\/b(\/|$)/.test(location.pathname) || new URLSearchParams(location.search).get('site') === 'b' ? 'b' : 'main';
+  const siteTracks = TRACKS.filter((t) => SITES[SITE].includes(t.code));
+  const inSite = (code) => SITES[SITE].includes(code);
+  // 고른 시험은 링크마다 따로 저장(기존 주소 track, /b 주소 trackB) → 두 링크를 오가도 서로 덮어쓰지 않는다
+  const TRACK_FIELD = SITE === 'b' ? 'trackB' : 'track';
   // 실전 모의고사(트랙별): 단원별 문항 수와 유형별 문항 수를 동시에 맞춘다. 구성이 없는 트랙은 자유 설정만.
   const EXAM_PLANS = {};
   EXAM_PLANS.common = {
@@ -84,7 +95,7 @@
     favorites: {},
     retryGrading: 'instant',
     mockForm: null,
-    settings: { timerOn: false, timerSeconds: 15, track: null },
+    settings: { timerOn: false, timerSeconds: 15, track: null, trackB: null },
   };
 
   // ---- 설정 (타이머) ----
@@ -95,6 +106,7 @@
       timerOn: o.timerOn === true,
       timerSeconds: TIMER_OPTIONS.includes(o.timerSeconds) ? o.timerSeconds : 15,
       track: trackInfo(o.track) ? o.track : null,
+      trackB: trackInfo(o.trackB) ? o.trackB : null,
     };
   }
 
@@ -317,6 +329,7 @@
         state.loadErrors.push(`단원 ${u.code}의 track 값(${track})을 알 수 없어 건너뛰었습니다.`);
         continue;
       }
+      if (!inSite(track)) continue; // 이 링크에서 보이지 않는 시험의 단원은 불러오지 않는다
       const unit = { code: u.code, name: u.name, file: u.file, track };
       A.units.push(unit);
       A.unitMap.set(u.code, unit);
@@ -379,7 +392,7 @@
       return;
     }
     applyTrack(code);
-    state.settings.track = code;
+    state.settings[TRACK_FIELD] = code;
     saveSettings();
     go('#/');
   }
@@ -1138,7 +1151,7 @@
     };
     const list = [];
     let group = null;
-    for (const t of TRACKS) {
+    for (const t of siteTracks) {
       if (t.group && t.group !== group) list.push(h('p', { class: 'track-group' }, t.group));
       group = t.group || null;
       list.push(card(t));
@@ -2191,7 +2204,14 @@
     state.favorites = loadFavorites();
     state.settings = loadSettings();
     // 저장된 시험이 있고 문제가 있으면 바로 그 시험으로, 아니면 시험 선택 화면
-    if (state.settings.track && trackQuestionCount(state.settings.track) > 0) applyTrack(state.settings.track);
+    // (이 링크에서 고를 수 없는 시험이 저장돼 있으면 선택 화면)
+    let saved = state.settings[TRACK_FIELD];
+    // /b 첫 접속: 예전에 기존 주소에서 은행·손해보험을 골라 둔 사람은 그대로 이어서
+    if (!saved && SITE === 'b' && ['bank', 'ins'].includes(state.settings.track)) {
+      saved = state.settings.trackB = state.settings.track;
+      saveSettings();
+    }
+    if (saved && inSite(saved) && trackQuestionCount(saved) > 0) applyTrack(saved);
     window.addEventListener('hashchange', () => {
       render();
       window.scrollTo(0, 0);
@@ -2200,7 +2220,7 @@
     window.addEventListener('storage', (e) => {
       if (e.key === RECORDS_KEY) state.records = loadRecords();
       if (e.key === FAVORITES_KEY) state.favorites = loadFavorites();
-      if (e.key === SETTINGS_KEY) state.settings = { ...loadSettings(), track: state.settings.track };
+      if (e.key === SETTINGS_KEY) state.settings = { ...loadSettings(), [TRACK_FIELD]: state.settings[TRACK_FIELD] };
     });
     render();
   }
