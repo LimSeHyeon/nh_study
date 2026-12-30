@@ -16,5 +16,6 @@
   { "code": "h02", "name": "상호금융 사업의 이해", "file": "unit-h02.json", "track": "hq" },
   { "code": "h03", "name": "IT사업의 이해", "file": "unit-h03.json", "track": "hq" },
   { "code": "h04", "name": "자금세탁방지 개요", "file": "unit-h04.json", "track": "hq" },
-  { "code": "h05", "name": "보안실무", "file": "unit-h05.json", "track": "hq" }
+  { "code": "h05", "name": "보안실무", "file": "unit-h05.json", "track": "hq" },
+  { "code": "h06", "name": "농협회계 이해", "file": "unit-h06.json", "track": "hq" }
 ]
